@@ -1,5 +1,5 @@
 #!/bin/zsh
-# 双击运行：把 素材/ 里的图片和标签数据提交并推送到 GitHub，约 1 分钟后网页更新
+# 双击运行：素材提交并推送；提示词覆盖上传到 Release，约 1 分钟后网页更新
 cd "${0:A:h}" || exit 1
 
 finish() { echo; read -k 1 "?按任意键关闭…"; exit $1; }
@@ -11,9 +11,23 @@ if [ "$pics" -eq 0 ] && [ ! -f 订阅页图库/素材/data.js ]; then
   echo "素材文件夹是空的：请先在图库右上角点「备份到素材文件夹」，选择 订阅页图库/素材"
 fi
 
+# 提示词盖掉 Release 里的同一个文件。删掉的内容不会留在旧文件里，提交历史也不会变大。
+prompts=0
+if [ -f 提示词/数据/data.js ]; then
+  echo "上传提示词，覆盖上一份…"
+  gh release upload scan-data 提示词/数据/data.js --clobber || finish 1
+  prompts=1
+fi
+
 git add -A
 if git diff --cached --quiet; then
-  echo "没有新的改动，无需同步"
+  if [ "$prompts" = 1 ]; then
+    echo "重新部署网页，让网站用刚覆盖的提示词…"
+    gh workflow run pages.yml --ref main || finish 1
+    echo "✓ 提示词已覆盖到 GitHub，约 1 分钟后网页更新：https://xiaobai-paywall.github.io"
+  else
+    echo "没有新的改动，无需同步"
+  fi
   finish 0
 fi
 

@@ -1,7 +1,7 @@
 name: 部署网站
 
-# 网站 = main 分支的代码 + Release「scan-data」里最新的扫描数据。
-# 扫描数据不进 Git，每天覆盖，仓库大小只随代码变化增长。
+# 网站 = main 分支的代码 + Release「scan-data」里最新的扫描数据和提示词。
+# 这两份都不进 Git，每次覆盖同一个文件，仓库大小只随代码变化增长。
 on:
   push:
     branches: [main]
@@ -32,10 +32,13 @@ jobs:
         with:
           ref: main
 
-      - name: 取最新扫描数据
+      - name: 取最新扫描数据和提示词
         run: |
           gh release download scan-data --pattern 'latest*.js' --dir 扫描机会/数据 --clobber \
             || echo "Release 里还没有扫描数据，网页显示「还没有扫描数据」"
+          mkdir -p 提示词/数据
+          gh release download scan-data --pattern data.js --dir 提示词/数据 --clobber \
+            || echo "Release 里还没有提示词"
 
       - uses: actions/upload-pages-artifact@v3
         with:
