@@ -134,6 +134,7 @@ body { padding: 36px 22px 16px; }
     position: absolute; top: 3px; right: 3px; margin: 0; min-width: 18px; height: 16px; padding: 0 4px; border-radius: 8px;
     font-size: var(--fs-1); line-height: 16px; text-align: center; color: #0b1020; background: rgb(var(--c));
   }
+  .nav-mini .tab-count:empty { display: none; }
   .nav-mini .nav-fold svg { transform: rotate(180deg); }
 }
 @media (max-width: 920px) {

@@ -19,8 +19,6 @@
 
   function save() {
     localStorage.setItem(KEY, JSON.stringify(db));
-    const n = document.getElementById('promptCount');
-    if (n) n.textContent = db.prompts.length || '';
   }
   function toast(msg) {
     const el = document.getElementById('toast');
