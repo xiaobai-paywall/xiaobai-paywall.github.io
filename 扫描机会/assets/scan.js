@@ -177,6 +177,7 @@
     const tip = `进了 ${on.length} 个国家的分类畅销榜：` + on.map((x) => `${cname(x.c)} #${x.g}`).join('、');
     return `<span class="sc-gross${top.length >= 5 ? ' hi' : ''}" title="${esc(tip)}">${top.length} 国畅销前 10</span>`;
   };
+  const rankWord = (rank, overall) => (overall ? `总榜 #${rank}` : `#${rank}`);
   const rangeTip = (chart, maxK, rank) => maxK
     ? `本分类${chart}只能验证到前 ${maxK} 名（再往后的应用进不了总榜前 ${overallLimit()}），第 ${rank} 名超出范围，换算是外推的，可能差几倍到十倍`
     : `这个分类最近没有应用同时进入${chart}和总榜前 ${overallLimit()}，换算无法验证`;
@@ -313,7 +314,7 @@
         <tbody id="scBody"></tbody>
       </table></div>
       <details class="sc-note"><summary>数据怎么算：筛选规则、变现效率、下载估算</summary><p>
-        <b>筛选规则</b>：${D.filter.min_release_date ? `上线不早于 ${D.filter.min_release_date}` : `上线 ≤ ${D.filter.max_age_days} 天`}；${D.filter.fresh_repeat_days ? `上架 ${D.filter.fresh_repeat_days} 天内、近 30 天免费榜和畅销榜各自至少上过 ${D.filter.fresh_repeat_min || 3} 天的新品标「常上榜」，今天掉出一个榜也先留着；` : ''}<b>有下载量</b>：进本分类免费榜前 ${freeLimit()}${depthNote()}，且${dlName()} ≥ ${D.filter.min_daily_downloads.toLocaleString()}；
+        <b>筛选规则</b>：${D.filter.min_release_date ? `上线不早于 ${D.filter.min_release_date}` : `上线 ≤ ${D.filter.max_age_days} 天`}；${D.filter.fresh_repeat_days ? `上架 ${D.filter.fresh_repeat_days} 天内、近 30 天免费榜和畅销榜各自至少上过 ${D.filter.fresh_repeat_min || 3} 天的新品标「常上榜」，今天掉出一个榜也先留着；` : ''}${isGp() ? '' : `美国先收总榜前 ${overallLimit()} 里免费榜和畅销榜都能对上的；分类榜再补总榜没有、但进了本分类两个榜的。TikTok、Facebook、Meta、Google、Apple 这类大公司不收录。`}<b>有下载量</b>：进本分类免费榜前 ${freeLimit()}${depthNote()}，且${dlName()} ≥ ${D.filter.min_daily_downloads.toLocaleString()}；
         <b>有付费</b>：进本分类畅销榜前 ${grossLimit()}，并且有价格大于 0 的内购。付费强弱看畅销榜，不卡最贵档位。${isGp()
           ? 'Google Play 只公开内购单项的最低价和最高价，看不到逐项价格和订阅周期。'
           : '苹果没有公开内购列表的排序依据，所以不判断哪个内购“最热”，只看最高价和最低价。'}<br />
@@ -661,7 +662,7 @@
 
   function rankBits(r) {
     const w = r.watch;
-    if (!w || !w.held) return `<b>#${r.grossing_rank}</b><span class="sc-sm">免费 #${r.free_rank}</span>`;
+    if (!w || !w.held) return `<b>${rankWord(r.grossing_rank, r.gross_overall)}</b><span class="sc-sm">免费 ${rankWord(r.free_rank, r.free_overall)}</span>`;
     const bits = [];
     if (w.gross_date && w.gross_date !== D.date) bits.push(`畅销沿用 ${w.gross_date.slice(5)}`);
     if (w.free_date && w.free_date !== D.date) bits.push(`免费沿用 ${w.free_date.slice(5)}`);
@@ -674,11 +675,13 @@
       const w = r.watch;
       out.push(`<b>常上榜</b>：上架 ${r.age} 天，近 30 天免费榜 <b>${w.free_days}</b> 天、畅销榜 <b>${w.gross_days}</b> 天。${w.held ? '今天没有同时在两个榜上，先沿用最近一次名次留在名单里。' : ''}`);
     }
-    out.push(`<b>有下载量</b>：${esc(r.genre)}分类免费榜第 ${r.free_rank} 名，` + (isGp()
+    out.push(`<b>有下载量</b>：` + (r.free_overall
+      ? `全部应用总榜免费第 ${r.free_rank} 名，估算日下载<b>${approx(r.est_downloads)}</b>。`
+      : `${esc(r.genre)}分类免费榜第 ${r.free_rank} 名，` + (isGp()
       ? `Google Play 公布的累计安装 <b>${(r.installs || 0).toLocaleString()}</b>，日均新增<b>${approx(r.est_downloads)}</b>` +
         (r.dl_src === 'delta' ? `（近 ${r.dl_days} 天实测）。` : '（上线以来的平均，攒够 2 天数据后改用实测，新品增长快时会低估）。')
       : r.free_checked ? `换算成全部应用总榜约第 ${r.eq_free.toLocaleString()} 名，估算日下载<b>${approx(r.est_downloads)}</b>${r.fit_ok ? '' : '（这个分类今天的换算系数是推算的，误差更大）'}。`
-        : `估算日下载<b>${approx(r.est_downloads)}</b>，只是量级参考：${rangeTip('免费榜', r.free_max_k, r.free_rank)}。`));
+        : `估算日下载<b>${approx(r.est_downloads)}</b>，只是量级参考：${rangeTip('免费榜', r.free_max_k, r.free_rank)}。`)));
     out.push(`<b>变现效率</b>：畅销榜第 ${r.grossing_rank} 名、免费榜第 ${r.free_rank} 名。${esc(r.genre)}分类有 ${r.eff_n} 个应用同时上了这两个榜，` +
       (r.eff_us ? `按「免费榜名次 ÷ 畅销榜名次」在各国分别计算、按各国下载加权，${effGeo(r)}` : `按「免费榜名次 ÷ 畅销榜名次」排它是第 <b>${r.eff_pos}</b>，`) +
       ({ hi: '属于本分类靠前的一档，收入排名比下载排名更靠前。', mid: '在本分类处于中游。', lo: '属于本分类靠后的一档，下载排得比收入靠前。' })[effLevel(r).cls] +

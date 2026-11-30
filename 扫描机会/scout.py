@@ -182,6 +182,57 @@ def free_limit(cfg):
     return us_list_limit(cfg, "free")
 
 
+# 商店详情里的英文分类名。总榜上的应用不一定落在我们抓到的分类名次里，靠它归回中文分类。
+EN_TO_GENRE = {
+    "Business": "6000",
+    "Weather": "6001",
+    "Utilities": "6002",
+    "Travel": "6003",
+    "Sports": "6004",
+    "Social Networking": "6005",
+    "Reference": "6006",
+    "Productivity": "6007",
+    "Photo & Video": "6008",
+    "News": "6009",
+    "Navigation": "6010",
+    "Music": "6011",
+    "Lifestyle": "6012",
+    "Health & Fitness": "6013",
+    "Finance": "6015",
+    "Entertainment": "6016",
+    "Education": "6017",
+    "Books": "6018",
+    "Book": "6018",
+    "Medical": "6020",
+    "Magazines & Newspapers": "6021",
+    "Food & Drink": "6023",
+    "Shopping": "6024",
+    "Developer Tools": "6026",
+    "Graphics & Design": "6027",
+}
+
+
+def developer_blocked(name, excluded):
+    """大公司不收录。配置里的名字忽略大小写；同一家公司的其它主体用关键词挡住。
+
+    不用单独的 meta、tt、fb，避免误伤名字里带这些字母的小团队。
+    """
+    n = " ".join((name or "").casefold().split())
+    if not n:
+        return False
+    exact = {" ".join(str(x).casefold().split()) for x in excluded}
+    if n in exact:
+        return True
+    families = (
+        "tiktok", "bytedance", "meta platforms", "facebook", "instagram", "whatsapp",
+        "google", "youtube", "microsoft", "adobe", "openai", "anthropic", "bending spoons",
+        "lemon inc",
+    )
+    if any(k in n for k in families):
+        return True
+    return re.search(r"(^|[^a-z])apple([^a-z]|$)", n) is not None
+
+
 def fetch_store_chart(country, genre_id, chart, limit):
     """App Store 商店接口的分类榜。公开 RSS 最多 100 名，这个接口给到 200，前 100 和 RSS 一致。"""
     front = STORE_FRONTS.get(country)
@@ -1488,16 +1539,62 @@ def analyze(conn, cfg, today):
             extra[app_id] = (app_id, gid, g_rank, slot["free"][f_date], True, len(slot["free"]), len(slot["grossing"]), f_date, g_date)
     jobs.extend(extra.values())
 
+    # 总榜前 200 先收：免费榜和畅销榜都能对上名次的进名单。
+    # 分类榜已经收过的不再重复。分类榜两个名次都有、但没进总榜的，留在上面的 jobs 里，就是查漏补缺。
+    direct_free = set()
+    gross_from_overall = set()
+    if STORE == "ios":
+        overall_free = {
+            r["app_id"]: r["rank"] for r in conn.execute(
+                "SELECT app_id, rank FROM ranks WHERE date=? AND country=? AND chart='free' AND genre_id=?",
+                (today, country, OVERALL),
+            )
+        }
+        overall_gross = {
+            r["app_id"]: r["rank"] for r in conn.execute(
+                "SELECT app_id, rank FROM ranks WHERE date=? AND country=? AND chart='grossing' AND genre_id=?",
+                (today, country, OVERALL),
+            )
+        }
+        cat_free, cat_gross = {}, {}
+        for (gid, app_id), slot in pres.items():
+            if today in slot["free"] and (app_id not in cat_free or slot["free"][today] < cat_free[app_id][1]):
+                cat_free[app_id] = (gid, slot["free"][today])
+            if today in slot["grossing"] and (app_id not in cat_gross or slot["grossing"][today] < cat_gross[app_id][1]):
+                cat_gross[app_id] = (gid, slot["grossing"][today])
+        seen = {job[0] for job in jobs}
+        for app_id in set(overall_free) | set(overall_gross):
+            if app_id in seen:
+                continue
+            cat_f, cat_g = cat_free.get(app_id), cat_gross.get(app_id)
+            if cat_f and cat_g:
+                continue
+            free_rank = cat_f[1] if cat_f else overall_free.get(app_id)
+            g_rank = cat_g[1] if cat_g else overall_gross.get(app_id)
+            if free_rank is None or g_rank is None:
+                continue
+            gid = (cat_g or cat_f)[0] if (cat_g or cat_f) else ""
+            if not cat_f:
+                direct_free.add(app_id)
+            if not cat_g:
+                gross_from_overall.add(app_id)
+            jobs.append((app_id, gid, g_rank, free_rank, False, 0, 0, today, today))
+
     results = []
     for app_id, gid, g_rank, free_rank, held, free_days, gross_days, free_date, gross_date in jobs:
         app = conn.execute("SELECT * FROM apps WHERE app_id=?", (app_id,)).fetchone()
-        if not app or not app["release_date"] or app["release_date"] < floor or app["developer"] in excluded:
+        if not app or not app["release_date"] or app["release_date"] < floor or developer_blocked(app["developer"], excluded):
+            continue
+        if gid not in genres:
+            gid = EN_TO_GENRE.get(app["genre"] or "")
+        if not gid or gid not in genres:
             continue
         age = (today_d - dt.date.fromisoformat(app["release_date"])).days
         # 沿用旧名次只留给上架半年内、两个榜都反复出现过的新品
         if held and age > fresh_days:
             continue
-        eq_free = equivalent_rank(free_scale, gid, free_rank)
+        # 免费名次来自总榜时，它本身就是总榜名次，不能再按分类名次换算一次
+        eq_free = float(free_rank) if app_id in direct_free else equivalent_rank(free_scale, gid, free_rank)
         if STORE == "gp":
             downloads, dl_src, dl_days, installs = gp_downloads(conn, app_id, today, age)
         else:
@@ -1612,8 +1709,10 @@ def analyze(conn, cfg, today):
                 "eff_pos": eff_pos,
                 "eff_n": eff_n,
                 "eff_us": [round(us[0], 2), *us[1:]] if us else None,
-                "fit_ok": gid in free_scale["fitted"],
-                "free_checked": in_range(free_scale, gid, free_rank),
+                "fit_ok": True if app_id in direct_free else gid in free_scale["fitted"],
+                "free_checked": True if app_id in direct_free else in_range(free_scale, gid, free_rank),
+                "free_overall": app_id in direct_free,
+                "gross_overall": app_id in gross_from_overall,
                 "free_max_k": free_scale["max_k"].get(gid, 0),
                 "min_price": min_price,
                 "max_price": max_price,
@@ -1677,7 +1776,7 @@ def abroad_lists(conn, cfg, today, abroad, results, summaries, us_row):
         cards[app_id] = None
         app = conn.execute("SELECT * FROM apps WHERE app_id=?", (app_id,)).fetchone()
         iap_row = conn.execute("SELECT items FROM iap WHERE app_id=? AND country=?", (app_id, country)).fetchone()
-        if not app or not app["release_date"] or not iap_row or app["developer"] in excluded:
+        if not app or not app["release_date"] or not iap_row or developer_blocked(app["developer"], excluded):
             return None
         age = (today_d - dt.date.fromisoformat(app["release_date"])).days
         items = json.loads(iap_row["items"])
