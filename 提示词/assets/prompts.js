@@ -28,6 +28,8 @@
   let connState = 'none';
   let dirty = !!(localData && (!fileData || localData.savedAt > fileData.savedAt));
   const ui = { q: '', tag: '', read: null, mode: 'edit' };
+  let boardScroll = 0;
+  let press = null;
 
   function persist() {
     db.savedAt = Date.now();
@@ -201,7 +203,7 @@
   }
 
   function card(p) {
-    return `<article class="pm-card" data-read="${p.id}">
+    return `<article class="pm-card" tabindex="-1" data-read="${p.id}">
       <h3>${esc(p.title || '未命名')}</h3>
       <pre>${esc(p.body || '')}</pre>
       ${(p.tags || []).length ? `<div class="pm-tags">${p.tags.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
@@ -236,16 +238,33 @@
         <div><b>${esc(p.title || '未命名')}</b>
           <p>${esc(cat?.name || '未分类')}${(p.tags || []).length ? ' · ' + esc(p.tags.join('、')) : ''} · ${(p.body || '').length} 字</p>
         </div>
-        <button type="button" class="pm-back" data-back>返回看板</button>
       </div>
-      <pre>${esc(p.body || '')}</pre>
-      <div class="pm-card-actions" style="margin-top:16px">
-        <button type="button" data-copy="${p.id}">复制</button>
+      <div class="pm-read-actions">
+        <button type="button" class="primary" data-copy="${p.id}">复制</button>
         <button type="button" data-down="${p.id}">下载</button>
         <button type="button" data-edit="${p.id}">编辑</button>
         <button type="button" class="danger" data-del="${p.id}">删除</button>
       </div>
+      <pre>${esc(p.body || '')}</pre>
     </article>`;
+  }
+
+  function openRead(id) {
+    if (!ui.read) boardScroll = window.scrollY;
+    ui.read = id;
+    render();
+    document.getElementById('pmBack')?.focus({ preventScroll: true });
+  }
+  function showBoard(restore) {
+    const backTo = ui.read;
+    ui.read = null;
+    render();
+    if (!restore || !backTo) return;
+    const prev = document.documentElement.style.scrollBehavior;
+    document.documentElement.style.scrollBehavior = 'auto';
+    window.scrollTo(0, boardScroll);
+    document.documentElement.style.scrollBehavior = prev;
+    root.querySelector(`[data-read="${CSS.escape(backTo)}"]`)?.focus({ preventScroll: true });
   }
 
   function render() {
@@ -255,7 +274,13 @@
       root.innerHTML = `
         <div class="panel-head">
           <span class="tab-icon"><svg viewBox="0 0 24 24"><path d="M5 5h9l5 5v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M14 5v5h5M8 13h8M8 17h5"/></svg></span>
-          <div><h2>提示词</h2><p>按分类摊开看。点卡片看全文，复制、下载、编辑和删除都在卡片上。</p></div>
+          <div class="pm-head-copy">
+            <div class="pm-head-row">
+              <h2>提示词</h2>
+              <button type="button" class="pm-back" id="pmBack" data-back hidden title="返回分类看板（Esc）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg>返回看板</button>
+            </div>
+            <p id="pmLead">按分类摊开看。点卡片看全文，复制、下载、编辑和删除都在卡片上。</p>
+          </div>
         </div>
         <div class="pm-tools">
           <input id="pmSearch" class="search" type="search" placeholder="搜索标题、正文、标签、分类" value="${esc(ui.q)}" />
@@ -267,13 +292,25 @@
           <div class="pm-dock-actions">
             <button type="button" id="pmConn" class="conn" data-backup></button>
             <button type="button" class="pill-btn" data-cats>管理分类</button>
-            <button type="button" class="pill-btn" data-export>下载</button>
+            <button type="button" class="pill-btn" data-export title="把当前列表导出为 Markdown">导出</button>
             <button type="button" class="pill-btn primary" data-new>新建</button>
           </div>
         </div>`;
-      document.getElementById('pmSearch').addEventListener('input', (e) => { ui.q = e.target.value; ui.read = null; render(); });
+      document.getElementById('pmSearch').addEventListener('input', (e) => {
+        ui.q = e.target.value;
+        if (ui.read) showBoard(false);
+        else render();
+      });
     }
     document.getElementById('pmView').innerHTML = ui.read ? renderRead() : renderBoard();
+    const reading = !!ui.read;
+    root.classList.toggle('is-read', reading);
+    const back = document.getElementById('pmBack');
+    if (back) back.hidden = !reading;
+    const lead = document.getElementById('pmLead');
+    if (lead) lead.textContent = reading
+      ? '正在看全文。右上角返回看板，Esc 同样可以。'
+      : '按分类摊开看。点卡片看全文，复制、下载、编辑和删除都在卡片上。';
     document.getElementById('pmCount').textContent = `${visible().length} / ${db.prompts.length}`;
     document.getElementById('pmDockTags').innerHTML = tags.length
       ? tags.map((t) => `<button type="button" class="pm-chip${ui.tag === t ? ' on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')
@@ -289,11 +326,17 @@
       dlg.className = 'xb-dlg';
       document.body.appendChild(dlg);
       dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-      dlg.addEventListener('close', () => document.documentElement.classList.remove('dlg-lock'));
+      dlg.addEventListener('close', () => {
+        document.documentElement.classList.remove('dlg-lock');
+        const fn = dlg._onClose;
+        dlg._onClose = null;
+        fn?.();
+      });
     }
+    dlg._onClose = null;
     dlg.innerHTML = html;
     document.documentElement.classList.add('dlg-lock');
-    dlg.showModal();
+    if (!dlg.open) dlg.showModal();
     return dlg;
   }
 
@@ -374,24 +417,34 @@
           if (cat) cat.name = input.value.trim() || cat.name;
         });
       };
+      dlg._onClose = () => { commit(); persist(); render(); };
       dlg.onclick = (e) => {
-        if (e.target.closest('[data-close]')) { commit(); persist(); dlg.close(); render(); return; }
+        if (e.target.closest('[data-close]')) { dlg.close(); return; }
         const rm = e.target.closest('[data-rmcat]');
-        if (rm) {
-          commit();
-          db.cats = db.cats.filter((c) => c.id !== rm.dataset.rmcat);
-          db.prompts.forEach((p) => { if (p.cat === rm.dataset.rmcat) p.cat = ''; });
-          persist();
-          paint();
-        }
+        if (!rm) return;
+        const cat = catOf(rm.dataset.rmcat);
+        const n = db.prompts.filter((p) => p.cat === rm.dataset.rmcat).length;
+        const tip = n ? `其中 ${n} 条会变成未分类。` : '这个分类下还没有提示词。';
+        if (!confirm(`删除分类「${cat?.name || '未命名'}」？${tip}`)) return;
+        commit();
+        db.cats = db.cats.filter((c) => c.id !== rm.dataset.rmcat);
+        db.prompts.forEach((p) => { if (p.cat === rm.dataset.rmcat) p.cat = ''; });
+        persist();
+        paint();
       };
-      dlg.querySelector('#pmAddCatBtn').onclick = () => {
+      const addCat = () => {
         commit();
         const name = dlg.querySelector('#pmAddCat').value.trim();
         if (!name) return;
         if (!db.cats.some((c) => c.name === name)) db.cats.push({ id: uid(), name, color: COLORS[db.cats.length % COLORS.length] });
         persist();
         paint();
+      };
+      dlg.querySelector('#pmAddCatBtn').onclick = addCat;
+      dlg.querySelector('#pmAddCat').onkeydown = (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        addCat();
       };
     };
     paint();
@@ -404,7 +457,11 @@
     const del = e.target.closest('[data-del]');
     const read = e.target.closest('[data-read]');
     if (copy || down || edit || del) e.stopPropagation();
-    if (e.target.closest('[data-backup]')) { if (connState !== 'ok' || dirty) connect(); return; }
+    if (e.target.closest('[data-backup]')) {
+      if (connState !== 'ok' || dirty) connect();
+      else toast('已经备份在提示词文件夹里');
+      return;
+    }
     if (e.target.closest('[data-new]')) { editPrompt(null); return; }
     if (e.target.closest('[data-cats]')) { manageCats(); return; }
     if (e.target.closest('[data-export]')) {
@@ -413,9 +470,14 @@
       download(`常用提示词.md`, mdOf(list), 'text/markdown');
       return;
     }
-    if (e.target.closest('[data-back]')) { ui.read = null; render(); return; }
+    if (e.target.closest('[data-back]')) { showBoard(true); return; }
     const tag = e.target.closest('[data-tag]');
-    if (tag) { ui.tag = ui.tag === tag.dataset.tag ? '' : tag.dataset.tag; ui.read = null; render(); return; }
+    if (tag) {
+      ui.tag = ui.tag === tag.dataset.tag ? '' : tag.dataset.tag;
+      if (ui.read) showBoard(false);
+      else render();
+      return;
+    }
     const id = (copy || down || edit || del || read)?.dataset && (copy?.dataset.copy || down?.dataset.down || edit?.dataset.edit || del?.dataset.del || read?.dataset.read);
     const p = db.prompts.find((x) => x.id === id);
     if (!p) return;
@@ -423,13 +485,30 @@
     else if (down) download(`${(p.title || '提示词').replace(/[\\/:*?"<>|]/g, '_')}.txt`, p.body || '', 'text/plain');
     else if (edit) editPrompt(p.id);
     else if (del) {
-      if (confirm(`删除「${p.title || '未命名'}」？`)) {
-        db.prompts = db.prompts.filter((x) => x.id !== p.id);
-        if (ui.read === p.id) ui.read = null;
-        persist();
-        render();
-      }
-    } else if (read && !e.target.closest('button')) { ui.read = p.id; render(); }
+      if (!confirm(`删除「${p.title || '未命名'}」？`)) return;
+      db.prompts = db.prompts.filter((x) => x.id !== p.id);
+      persist();
+      if (ui.read === p.id) showBoard(true);
+      else render();
+    } else if (read && !e.target.closest('button')) {
+      const moved = press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6;
+      const sel = window.getSelection?.();
+      const selecting = !!(sel && String(sel).trim() && read.contains(sel.anchorNode));
+      press = null;
+      if (moved || selecting) return;
+      openRead(p.id);
+    }
+  });
+
+  root.addEventListener('pointerdown', (e) => {
+    const card = e.target.closest('.pm-card');
+    press = card && !e.target.closest('button') ? { x: e.clientX, y: e.clientY } : null;
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !ui.read || !root.classList.contains('active')) return;
+    if (document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    showBoard(true);
   });
 
   if (!db.savedAt) localStorage.setItem(KEY, JSON.stringify(db));

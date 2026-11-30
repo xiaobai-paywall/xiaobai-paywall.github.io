@@ -63,13 +63,46 @@ button.pm-chip.on { color: #fff; border-color: rgba(167,139,250,.8); background:
 .pm-read-h { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
 .pm-read-h b { font-size: var(--fs-5); }
 .pm-read-h p { margin: 4px 0 0; color: var(--text-3); font-size: var(--fs-2); }
+.pm-read-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.pm-read-actions button {
+  height: 36px; padding: 0 14px; border-radius: var(--r-pill); cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface-0); color: var(--text);
+  font: inherit; font-size: var(--fs-3); font-weight: 600;
+}
+.pm-read-actions button:hover { border-color: var(--line-strong); }
+.pm-read-actions button.primary {
+  background: var(--btn-bg); color: var(--btn-text); border-color: transparent; box-shadow: var(--sh-1);
+}
+.pm-read-actions button.primary:hover { filter: brightness(1.08); }
+.pm-read-actions button:active { transform: translateY(1px); }
+.pm-read-actions .danger:hover { color: var(--down); border-color: rgba(248,113,113,.45); }
 .pm-read pre {
   margin: 0; white-space: pre-wrap; word-break: break-word;
   font: inherit; font-size: 15px; line-height: 1.75; color: var(--text);
 }
+#prompts .panel-head { flex-wrap: nowrap; align-items: flex-start; }
+#prompts .pm-head-copy { flex: 1; min-width: 0; }
+#prompts .pm-head-row { display: flex; align-items: center; gap: 10px; }
+#prompts .pm-head-row h2 { min-width: 0; }
+#prompts .pm-head-copy p { margin-top: 8px; }
+#prompts.is-read .panel-head {
+  position: sticky; top: 0; z-index: 6;
+  padding-bottom: 12px; background: var(--card);
+  border-bottom: 1px solid var(--line-soft);
+}
 .pm-back {
-  height: 32px; padding: 0 12px; border-radius: 999px; cursor: pointer; margin-left: auto;
-  border: 1px solid var(--line); background: var(--surface-0); color: var(--text-2); font: inherit; font-size: var(--fs-2);
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; margin-left: auto; flex: none; padding: 0 14px 0 10px;
+  border: none; border-radius: var(--r-pill); cursor: pointer; white-space: nowrap;
+  background: rgb(var(--c)); color: #0b1020; box-shadow: var(--sh-1);
+  font: inherit; font-size: var(--fs-3); font-weight: 700;
+}
+.pm-back[hidden] { display: none; }
+.pm-back svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pm-back:hover { filter: brightness(1.08); }
+.pm-back:active { transform: translateY(1px); }
+@media (max-width: 640px) {
+  #prompts.is-read .panel-head { background: var(--bg); top: env(safe-area-inset-top); }
+  #prompts .pm-dock { bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
 
 #pmDlg { width: min(720px, calc(100vw - 32px)); }
