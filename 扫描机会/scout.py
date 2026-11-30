@@ -160,10 +160,14 @@ def open_db():
 
 # ---------- 抓取 ----------
 
-def us_list_limit(cfg, chart):
-    """美国分类免费榜、畅销榜收到多少名。Google Play 两个榜用 CHART_LIMIT。"""
+def us_list_limit(cfg, chart, genre_id=None):
+    """美国分类免费榜、畅销榜收到多少名。商业价值低的分类用 genre_depth，其余用 150。
+    Google Play 两个榜用 CHART_LIMIT。"""
     if STORE != "ios":
         return CHART_LIMIT
+    depths = (cfg.get("filter") or {}).get("genre_depth") or {}
+    if genre_id and str(genre_id) in depths:
+        return max(1, min(int(depths[str(genre_id)]), 200))
     key = "us_free_limit" if chart == "free" else "us_grossing_limit"
     n = int(cfg.get("filter", {}).get(key) or CHART_LIMIT)
     return max(CHART_LIMIT, min(n, 200))
@@ -240,7 +244,7 @@ def fetch_chart(country, genre_id, chart, limit=None):
                 "icon": e["im:image"][-1]["label"] if e.get("im:image") else "",
             }
         )
-    return apps
+    return apps[:limit]
 
 
 def lookup_apps(country, app_ids):
@@ -456,7 +460,7 @@ def run_fetch(conn, cfg, today):
             try:
                 # 总榜仍只要前 100：换算样本靠总榜，总榜本身没有更长的公开榜。
                 # 美国分类免费榜和畅销榜收到配置的长度（目前都是 150）
-                limit = CHART_LIMIT if gid == OVERALL else us_list_limit(cfg, chart)
+                limit = CHART_LIMIT if gid == OVERALL else us_list_limit(cfg, chart, gid)
                 apps = fetch_chart(country, gid, chart, limit)
             except Exception as exc:
                 log(f"榜单抓取失败 {gname}/{chart}: {exc}")
@@ -1764,6 +1768,7 @@ def published_filter(cfg, today):
         filt.pop("fresh_repeat_min", None)
         filt.pop("us_free_limit", None)
         filt.pop("us_grossing_limit", None)
+        filt.pop("genre_depth", None)
     return filt
 
 
@@ -1936,6 +1941,7 @@ def main():
         cfg["filter"].pop("fresh_repeat_min", None)
         cfg["filter"].pop("us_free_limit", None)
         cfg["filter"].pop("us_grossing_limit", None)
+        cfg["filter"].pop("genre_depth", None)
     cfg["genres"] = {str(k): v for k, v in cfg["genres"].items()}
 
     today = dt.datetime.now(BJT).date().isoformat()
