@@ -2,23 +2,142 @@
 // 常用提示词：分类、标签、编辑、复制、删除、下载，按分类摊开看
 (() => {
   const KEY = 'pm-prompts-v1';
+  const DATA_FILE = 'data.js';
+  const DIR_NAME = '数据';
   const COLORS = ['167,139,250', '45,212,191', '251,146,60', '96,165,250', '244,114,182', '250,204,21', '52,211,153'];
   const root = document.getElementById('prompts');
   if (!root) return;
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const load = () => {
-    try { return JSON.parse(localStorage.getItem(KEY)) || { cats: [], prompts: [] }; }
-    catch { return { cats: [], prompts: [] }; }
-  };
-  let db = load();
-  db.cats ||= [];
-  db.prompts ||= [];
+  function normalize(d) {
+    if (!d || typeof d !== 'object') return null;
+    if (!Array.isArray(d.cats) && !Array.isArray(d.prompts)) return null;
+    d.cats = Array.isArray(d.cats) ? d.cats : [];
+    d.prompts = Array.isArray(d.prompts) ? d.prompts : [];
+    d.savedAt = d.savedAt || 0;
+    return d;
+  }
+  function readLocal() {
+    try { return normalize(JSON.parse(localStorage.getItem(KEY))); } catch { return null; }
+  }
+  const fileData = normalize(window.__PROMPTS__);
+  const localData = readLocal();
+  let db = [fileData, localData].filter(Boolean).sort((a, b) => b.savedAt - a.savedAt)[0] || { cats: [], prompts: [], savedAt: 0 };
+  let dir = null;
+  let connState = 'none';
+  let dirty = !!(localData && (!fileData || localData.savedAt > fileData.savedAt));
   const ui = { q: '', tag: '', read: null, mode: 'edit' };
 
-  function save() {
+  function persist() {
+    db.savedAt = Date.now();
     localStorage.setItem(KEY, JSON.stringify(db));
+    dirty = true;
+    clearTimeout(persist._t);
+    persist._t = setTimeout(writeDataFile, 400);
+  }
+  async function writeDataFile() {
+    if (!dir || connState !== 'ok') { renderConn(); return; }
+    try {
+      const fh = await dir.getFileHandle(DATA_FILE, { create: true });
+      const w = await fh.createWritable();
+      await w.write(`window.__PROMPTS__ = ${JSON.stringify(db, null, 1)};\n`);
+      await w.close();
+      dirty = false;
+    } catch (err) {
+      connState = 'err';
+      toast(`保存到提示词文件夹失败：${err.message}`);
+    }
+    renderConn();
+  }
+
+  const fsSupported = 'showDirectoryPicker' in window;
+  let idbConn;
+  function openIdb() {
+    idbConn ||= new Promise((resolve, reject) => {
+      const open = indexedDB.open('paywall-prompts', 1);
+      open.onupgradeneeded = () => {
+        if (!open.result.objectStoreNames.contains('kv')) open.result.createObjectStore('kv');
+      };
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => resolve(open.result);
+    });
+    return idbConn;
+  }
+  function idb(mode, fn) {
+    return openIdb().then((d) => new Promise((resolve, reject) => {
+      const tx = d.transaction('kv', mode);
+      const req = fn(tx.objectStore('kv'));
+      tx.oncomplete = () => resolve(req?.result);
+      tx.onerror = () => reject(tx.error);
+    }));
+  }
+  async function afterConnected() {
+    try {
+      const fh = await dir.getFileHandle(DATA_FILE);
+      const text = await (await fh.getFile()).text();
+      const fromDisk = normalize(JSON.parse(text.replace(/^window\.__PROMPTS__\s*=\s*/, '').replace(/;\s*$/, '')));
+      if (fromDisk && fromDisk.savedAt > db.savedAt) {
+        db = fromDisk;
+        localStorage.setItem(KEY, JSON.stringify(db));
+        dirty = false;
+        ui.read = null;
+        render();
+      }
+    } catch { /* 文件夹里还没有 data.js */ }
+    if (dirty || !db.savedAt) { db.savedAt ||= Date.now(); await writeDataFile(); }
+  }
+  async function connect() {
+    if (!fsSupported) { toast('当前浏览器不支持写入文件夹，请用 Chrome 或 Edge 打开'); return; }
+    try {
+      if (dir && connState !== 'ok') {
+        const perm = await dir.requestPermission({ mode: 'readwrite' });
+        if (perm === 'granted') { connState = 'ok'; await afterConnected(); renderConn(); return; }
+      }
+      let h = await window.showDirectoryPicker({ id: 'paywall-prompts', mode: 'readwrite' });
+      if (h.name !== DIR_NAME) {
+        try { h = await h.getDirectoryHandle(DIR_NAME); }
+        catch {
+          if (!confirm(`你选的是「${h.name}」，不是「${DIR_NAME}」文件夹。\n建议选择 提示词/${DIR_NAME}。仍然把提示词存到「${h.name}」吗？`)) return;
+        }
+      }
+      dir = h;
+      connState = 'ok';
+      await idb('readwrite', (s) => s.put(h, 'dir'));
+      await afterConnected();
+      renderConn();
+      toast(`已连接提示词文件夹「${h.name}」`);
+    } catch (err) {
+      if (err.name !== 'AbortError') toast(`连接失败：${err.message}`);
+    }
+  }
+  async function restoreConnection() {
+    if (!fsSupported) { connState = 'unsupported'; renderConn(); return; }
+    const h = await idb('readonly', (s) => s.get('dir')).catch(() => null);
+    if (!h) { connState = 'none'; renderConn(); return; }
+    dir = h;
+    const perm = await h.queryPermission({ mode: 'readwrite' });
+    connState = perm === 'granted' ? 'ok' : 'prompt';
+    if (connState === 'ok') await afterConnected();
+    renderConn();
+  }
+  function renderConn() {
+    const el = document.getElementById('pmConn');
+    if (!el) return;
+    const map = {
+      ok: ['ok', dirty ? '备份中…' : '已备份到提示词文件夹'],
+      prompt: ['idle', '继续备份到提示词文件夹'],
+      none: ['idle', '备份到提示词文件夹（可选）'],
+      err: ['err', '备份失败，点此重连'],
+    };
+    el.hidden = connState === 'unsupported';
+    if (el.hidden) return;
+    const [cls, text] = map[connState];
+    el.className = `conn ${cls}`;
+    el.textContent = text;
+    el.title = connState === 'ok'
+      ? `提示词已同步一份到「${dir?.name}」文件夹`
+      : '提示词已经保存在本机浏览器里。想在硬盘上也留一份（方便备份、让 AI 读取），可以连接 提示词/数据 文件夹';
   }
   function toast(msg) {
     const el = document.getElementById('toast');
@@ -146,6 +265,7 @@
         <div class="pm-dock">
           <div class="pm-dock-tags" id="pmDockTags"></div>
           <div class="pm-dock-actions">
+            <button type="button" id="pmConn" class="conn" data-backup></button>
             <button type="button" class="pill-btn" data-cats>管理分类</button>
             <button type="button" class="pill-btn" data-export>下载</button>
             <button type="button" class="pill-btn primary" data-new>新建</button>
@@ -158,7 +278,7 @@
     document.getElementById('pmDockTags').innerHTML = tags.length
       ? tags.map((t) => `<button type="button" class="pm-chip${ui.tag === t ? ' on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')
       : '<span class="muted" style="font-size:12px">还没有标签</span>';
-    save();
+    renderConn();
   }
 
   function openDlg(html) {
@@ -233,6 +353,7 @@
         if (!draft.title && !draft.body.trim()) { toast('先写标题或正文'); return; }
         const i = db.prompts.findIndex((x) => x.id === draft.id);
         if (i >= 0) db.prompts[i] = draft; else db.prompts.unshift(draft);
+        persist();
         dlg.close();
         render();
       };
@@ -254,12 +375,13 @@
         });
       };
       dlg.onclick = (e) => {
-        if (e.target.closest('[data-close]')) { commit(); dlg.close(); render(); return; }
+        if (e.target.closest('[data-close]')) { commit(); persist(); dlg.close(); render(); return; }
         const rm = e.target.closest('[data-rmcat]');
         if (rm) {
           commit();
           db.cats = db.cats.filter((c) => c.id !== rm.dataset.rmcat);
           db.prompts.forEach((p) => { if (p.cat === rm.dataset.rmcat) p.cat = ''; });
+          persist();
           paint();
         }
       };
@@ -268,6 +390,7 @@
         const name = dlg.querySelector('#pmAddCat').value.trim();
         if (!name) return;
         if (!db.cats.some((c) => c.name === name)) db.cats.push({ id: uid(), name, color: COLORS[db.cats.length % COLORS.length] });
+        persist();
         paint();
       };
     };
@@ -281,6 +404,7 @@
     const del = e.target.closest('[data-del]');
     const read = e.target.closest('[data-read]');
     if (copy || down || edit || del) e.stopPropagation();
+    if (e.target.closest('[data-backup]')) { if (connState !== 'ok' || dirty) connect(); return; }
     if (e.target.closest('[data-new]')) { editPrompt(null); return; }
     if (e.target.closest('[data-cats]')) { manageCats(); return; }
     if (e.target.closest('[data-export]')) {
@@ -302,11 +426,16 @@
       if (confirm(`删除「${p.title || '未命名'}」？`)) {
         db.prompts = db.prompts.filter((x) => x.id !== p.id);
         if (ui.read === p.id) ui.read = null;
+        persist();
         render();
       }
     } else if (read && !e.target.closest('button')) { ui.read = p.id; render(); }
   });
 
-  save();
+  if (!db.savedAt) localStorage.setItem(KEY, JSON.stringify(db));
+  window.addEventListener('beforeunload', (e) => {
+    if (dirty && connState === 'ok') { writeDataFile(); e.preventDefault(); }
+  });
   render();
+  restoreConnection();
 })();

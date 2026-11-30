@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="../扫描机会/assets/scan.css?v=20261130a" />
   <link rel="stylesheet" href="../回收预估/assets/roi.css?v=20261112e" />
   <script src="素材/data.js" onerror="void 0"></script>
+  <script src="../提示词/数据/data.js" onerror="void 0"></script>
   <!-- 扫描数据每天更新，带时间戳加载，避免浏览器拿缓存的旧数据 -->
   <script>['latest', 'latest_gp'].forEach((f) => document.write('<script src="../扫描机会/数据/' + f + '.js?t=' + Date.now() + '" onerror="void 0"><\/script>'));</script>
 </head>
@@ -114,7 +115,7 @@
     </main>
   </div>
 
-  <div class="foot">素材、提示词和回收预估的参数保存在本机浏览器，素材可备份到「订阅页图库/素材」 · 扫描数据来自 App Store 公开榜单，每天更新，仅供选品参考</div>
+  <div class="foot">素材和提示词保存在本机浏览器，可分别备份到「订阅页图库/素材」和「提示词/数据」 · 扫描数据来自 App Store 公开榜单，每天更新，仅供选品参考</div>
 </div>
 
 <aside id="drawer" class="drawer" hidden></aside>
@@ -131,7 +132,7 @@
 <script src="../扫描机会/assets/scan.js?v=20261130a"></script>
 <script src="../回收预估/assets/model.js?v=20261112e"></script>
 <script src="../回收预估/assets/roi.js?v=20261112e"></script>
-<script src="../提示词/assets/prompts.js?v=20261130d"></script>
+<script src="../提示词/assets/prompts.js?v=20261130e"></script>
 <script src="../assets/hub.js?v=20261130d"></script>
 </body>
 </html>
