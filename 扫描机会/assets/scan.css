@@ -53,20 +53,30 @@
 .sc-off-card small, .sc-off-card em { font-style: normal; font-size: 12px; color: var(--text-3); margin-top: 2px; }
 .sc-off-card em { color: #fca5a5; }
 
-/* 有潜力的新单品：今天还在其中一个榜上，不把旧名次写进主列表 */
-.sc-pot { margin: 0 0 16px; }
-.sc-pot-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
-.sc-pot-card {
-  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; cursor: pointer; text-align: left;
-  border: 1px solid rgba(52,211,153,.28); background: rgba(52,211,153,.06); color: inherit; font: inherit;
+/* 有潜力的新单品：工具栏入口，点开后单独弹窗，不占主列表 */
+.sc-pot-open { color: #6ee7b7; }
+.sc-pot-open:hover { border-color: rgba(52,211,153,.55); color: #a7f3d0; }
+.sc-pot-open b {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-pill); background: rgba(52,211,153,.16); color: #6ee7b7;
+  font-size: var(--fs-1); font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums;
 }
-.sc-pot-card:hover { border-color: rgba(52,211,153,.6); }
-.sc-pot-card img { width: 36px; height: 36px; border-radius: 9px; flex: none; }
-.sc-pot-card span { min-width: 0; }
-.sc-pot-card b, .sc-pot-card small, .sc-pot-card em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sc-pot-card b { font-size: 13.5px; font-weight: 700; }
-.sc-pot-card small, .sc-pot-card em { font-style: normal; font-size: 12px; color: var(--text-3); margin-top: 2px; }
-.sc-pot-card em { color: #6ee7b7; }
+.sc-pot-dlg { width: min(760px, calc(100vw - 32px)); }
+.sc-pot-head b { white-space: normal; }
+.sc-pot-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sc-pot-row {
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; width: 100%;
+  padding: 12px; border-radius: 12px; cursor: pointer; text-align: left; color: inherit; font: inherit;
+  border: 1px solid rgba(52,211,153,.28); background: rgba(52,211,153,.06);
+}
+.sc-pot-row:hover { border-color: rgba(52,211,153,.6); background: rgba(52,211,153,.1); }
+.sc-pot-row img { width: 44px; height: 44px; border-radius: 10px; }
+.sc-pot-main, .sc-pot-rank { min-width: 0; }
+.sc-pot-main b, .sc-pot-rank b { display: block; font-size: 14px; font-weight: 700; line-height: 1.35; }
+.sc-pot-main b { white-space: normal; }
+.sc-pot-main small, .sc-pot-main em, .sc-pot-rank small { display: block; margin-top: 3px; font-style: normal; font-size: 12px; color: var(--text-3); line-height: 1.4; }
+.sc-pot-rank { text-align: right; }
+.sc-pot-rank b { color: #6ee7b7; white-space: nowrap; }
+.sc-pot-rank small { color: #fcd34d; }
 
 /* 功能聚合 */
 .sc-themes { margin-bottom: var(--sp-5); }
@@ -534,6 +544,9 @@ td .sc-sm[title], td[title] { cursor: help; }
 /* 手机弹窗：底部抽屉，内容按重要程度排：简介 → 关键数字 → 内购价格 → 为什么值得看 → 走势 → 各国 */
 @media (max-width: 640px) {
   .xb-dlg.sc-dlg { width: 100%; max-height: calc(100dvh - 86px - env(safe-area-inset-bottom)); margin-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .sc-pot-row { grid-template-columns: 44px minmax(0, 1fr); }
+  .sc-pot-rank { grid-column: 2; text-align: left; }
+  .sc-pot-rank b { white-space: normal; }
   .sc-dh { position: relative; gap: var(--sp-3); padding: var(--sp-5) var(--sp-4) var(--sp-3); }
   .sc-dh::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: rgba(255,255,255,.18); }
   .sc-dh img { width: 48px; height: 48px; border-radius: 12px; }

@@ -33,6 +33,8 @@
   const gdl = (r) => r.global_dl ?? r.est_downloads;
   const root = document.getElementById('scan');
   const dlg = document.getElementById('scanDlg');
+  const potDlg = document.getElementById('scanPotDlg');
+  let potRows = [];
   const LS_KEY = 'scan-ui-v1';
   const PALETTE = ['250,204,21', '79,140,255', '52,211,153', '251,146,60', '236,72,153', '45,212,191', '167,139,250', '34,211,238', '163,230,53', '96,165,250', '248,113,113', '148,163,184', '244,114,182'];
   // 其他海外榜的行没有美国专属的字段，排序时用全球的对应值
@@ -315,6 +317,7 @@
         ${hasGlobal() ? `<div class="sc-views" id="scViews"></div>` : ''}
         <div class="sc-tools">
           <span class="sc-dd-slot" id="scGenreWrap"></span>
+          <button type="button" class="sc-sel sc-pot-open" id="scPotOpen" hidden aria-haspopup="dialog" aria-controls="scanPotDlg" title="上架半年内，近 30 天两个榜都反复出现，今天还在其中一个榜上"><span>有潜力的新单品</span><b>0</b></button>
           <button type="button" class="sc-sel sc-filter-toggle" id="scFilterToggle" aria-expanded="false" aria-controls="scBar"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>筛选</span></button>
           <span class="sc-dd-slot" id="scSortWrap"></span>
         </div>
@@ -324,7 +327,6 @@
         <span class="sc-lb">上线<span class="seg" data-seg="age">${AGES.map(([v, t]) => `<button class="seg-btn" data-v="${v}">${t}</button>`).join('')}</span></span>
         <span class="sc-lb">最贵内购<span class="seg" data-seg="price">${PRICES.map(([v, t]) => `<button class="seg-btn" data-v="${v}">${t}</button>`).join('')}</span></span>
       </div>
-      <section class="sc-pot" id="scPot" hidden></section>
       <div class="sc-tbl-meta" id="scMeta"></div>
       <div class="sc-wrap"><table class="sc-tbl">
         <colgroup id="scCols"></colgroup>
@@ -586,27 +588,54 @@
     </tr>`;
   }
 
+  function potToday(r) {
+    const w = r.watch || {};
+    const on = [];
+    if (w.gross_date === D.date) on.push(`畅销 #${r.grossing_rank}`);
+    if (w.free_date === D.date) on.push(`免费 #${r.free_rank}`);
+    const miss = [];
+    if (w.gross_date !== D.date) miss.push('不在畅销榜');
+    if (w.free_date !== D.date) miss.push('不在免费榜');
+    const best = Math.min(
+      w.gross_date === D.date ? r.grossing_rank : 9999,
+      w.free_date === D.date ? r.free_rank : 9999,
+    );
+    return { on: on.join('、'), miss: miss.join('、'), best };
+  }
+
   function renderPotential(rows) {
-    const box = document.getElementById('scPot');
-    if (!box) return;
-    if (!rows.length) { box.hidden = true; box.innerHTML = ''; return; }
-    const todayLine = (r) => {
-      const w = r.watch;
-      const on = [];
-      if (w.gross_date === D.date) on.push(`畅销 #${r.grossing_rank}`);
-      if (w.free_date === D.date) on.push(`免费 #${r.free_rank}`);
-      const miss = [];
-      if (w.gross_date !== D.date) miss.push('畅销榜');
-      if (w.free_date !== D.date) miss.push('免费榜');
-      return `今天在${on.join('、')}${miss.length ? `，不在${miss.join('、')}` : ''}`;
-    };
-    box.hidden = false;
-    box.innerHTML = `<div class="sc-top-h"><b>有潜力的新单品</b><span>${rows.length} 个</span><em title="上架半年内，近 30 天免费榜和畅销榜都反复出现，今天还在其中一个榜上。另一个榜今天没有，就不把旧名次写进主列表。">今天还在榜上，另一个榜先空着</em></div>
-      <div class="sc-pot-list">${rows.map((r) => `<button type="button" class="sc-pot-card" data-open="${r.app_id}">
-        <img src="${esc(r.icon)}" alt="" />
-        <span><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre)} · 上架 ${r.age} 天</small>
-        <em>${todayLine(r)} · 近 30 天免费榜 ${r.watch.free_days} 天、畅销榜 ${r.watch.gross_days} 天</em></span>
-      </button>`).join('')}</div>`;
+    const btn = document.getElementById('scPotOpen');
+    potRows = rows.slice().sort((a, b) => potToday(a).best - potToday(b).best);
+    if (!btn) return;
+    btn.hidden = !potRows.length;
+    const n = btn.querySelector('b');
+    if (n) n.textContent = String(potRows.length);
+    if (potDlg?.open) fillPotential();
+  }
+
+  function fillPotential() {
+    if (!potDlg) return;
+    potDlg.innerHTML = `<div class="sc-dh sc-pot-head">
+        <div><b>有潜力的新单品</b><span>${potRows.length} 个 · 今天还在其中一个榜上，另一个榜先空着</span></div>
+        <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
+      </div>
+      <div class="sc-dbody"><ul class="sc-pot-rows">${potRows.map((r) => {
+        const t = potToday(r);
+        const w = r.watch;
+        return `<li><button type="button" class="sc-pot-row" data-open="${r.app_id}">
+          <img src="${esc(r.icon)}" alt="" />
+          <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre)} · 上架 ${r.age} 天</small>
+          <em>近 30 天免费榜 ${w.free_days} 天、畅销榜 ${w.gross_days} 天</em></span>
+          <span class="sc-pot-rank"><b>今天在${esc(t.on)}</b><small>${esc(t.miss)}</small></span>
+        </button></li>`;
+      }).join('')}</ul></div>`;
+  }
+
+  function openPotential() {
+    if (!potDlg || !potRows.length) return;
+    fillPotential();
+    document.documentElement.classList.add('dlg-lock');
+    if (!potDlg.open) potDlg.showModal();
   }
 
   function renderRows() {
@@ -919,6 +948,7 @@
       return;
     }
     if (!D) return;
+    if (e.target.closest('#scPotOpen')) { openPotential(); return; }
     const ft = e.target.closest('#scFilterToggle');
     if (ft) {
       const open = root.classList.toggle('sc-filters-open');
@@ -1044,5 +1074,18 @@
       setTimeout(() => { copy.textContent = '复制名称'; }, 1200);
     }
   });
-  dlg.addEventListener('close', () => document.documentElement.classList.remove('dlg-lock'));
+  const releaseLock = () => {
+    if (!document.querySelector('dialog[open]')) document.documentElement.classList.remove('dlg-lock');
+  };
+  dlg.addEventListener('close', releaseLock);
+  if (potDlg) {
+    potDlg.addEventListener('click', (e) => {
+      const b = potDlg.getBoundingClientRect();
+      const outside = e.target === potDlg && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom);
+      if (outside || e.target.closest('[data-close]')) { potDlg.close(); return; }
+      const card = e.target.closest('[data-open]');
+      if (card) openDetail(card.dataset.open);
+    });
+    potDlg.addEventListener('close', releaseLock);
+  }
 })();
