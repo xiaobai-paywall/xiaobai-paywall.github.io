@@ -1533,6 +1533,9 @@ def analyze(conn, cfg, today):
         if app_id in seen or len(slot["free"]) < repeat_min or len(slot["grossing"]) < repeat_min:
             continue
         g_date, f_date = max(slot["grossing"]), max(slot["free"])
+        # 今天两个榜都没有的，不沿用更早的名次
+        if g_date != today and f_date != today:
+            continue
         g_rank = slot["grossing"][g_date]
         prev = extra.get(app_id)
         if prev is None or g_rank < prev[2]:

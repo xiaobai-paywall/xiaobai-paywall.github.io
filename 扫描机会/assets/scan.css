@@ -38,6 +38,21 @@
 }
 .sc-top-do a:hover { background: rgba(var(--c),.16); }
 
+/* 有潜力的新单品：今天还在其中一个榜上，不把旧名次写进主列表 */
+.sc-pot { margin: 0 0 16px; }
+.sc-pot-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.sc-pot-card {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; cursor: pointer; text-align: left;
+  border: 1px solid rgba(52,211,153,.28); background: rgba(52,211,153,.06); color: inherit; font: inherit;
+}
+.sc-pot-card:hover { border-color: rgba(52,211,153,.6); }
+.sc-pot-card img { width: 36px; height: 36px; border-radius: 9px; flex: none; }
+.sc-pot-card span { min-width: 0; }
+.sc-pot-card b, .sc-pot-card small, .sc-pot-card em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-pot-card b { font-size: 13.5px; font-weight: 700; }
+.sc-pot-card small, .sc-pot-card em { font-style: normal; font-size: 12px; color: var(--text-3); margin-top: 2px; }
+.sc-pot-card em { color: #6ee7b7; }
+
 /* 功能聚合 */
 .sc-themes { margin-bottom: var(--sp-5); }
 .sc-theme-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }

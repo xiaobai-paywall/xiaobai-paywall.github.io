@@ -64,7 +64,13 @@
     const r = lookup(x.id);
     return r && { ...r, est_downloads: x.dl, grossing_rank: x.g, c_free: x.f, score: x.score, in_us: D.items.includes(r) };
   }).filter(Boolean);
-  const list = () => (!hasGlobal() || view === 'us' ? D.items : view === 'abroad' ? D.overseas || [] : countryRows(view));
+  const heldWatch = (r) => !!(r && r.watch && r.watch.held);
+  // 今天至少还在免费榜或畅销榜其中一个上，才算有最新数据
+  const hasLatestRank = (r) => r.watch.free_date === D.date || r.watch.gross_date === D.date;
+  const staleHeld = (r) => heldWatch(r) && !hasLatestRank(r);
+  const promisingHeld = (r) => heldWatch(r) && hasLatestRank(r);
+  const candidates = () => (D.items || []).filter((r) => !staleHeld(r));
+  const list = () => (!hasGlobal() || view === 'us' ? candidates() : view === 'abroad' ? D.overseas || [] : countryRows(view));
   const volMin = () => (D.global ? D.global.min_country_downloads : 300);
   const AGES = [['all', '全部'], ['90', '90 天内'], ['180', '180 天内'], ['365', '一年内']];
   const DLS = [['all', '全部'], ['3000', '≥ 3000'], ['5000', '≥ 5000']];
@@ -255,7 +261,7 @@
     badge.className = 'brand-badge' + (days > 1 ? ' warn' : '');
     txt.textContent = time ? `扫描数据 · ${D.date} ${time}` : `扫描数据 · ${D.date}`;
     badge.title = `扫描数据生成于 ${D.date}${time ? ` ${time}` : ''}（北京时间）`;
-    count.textContent = D.items.length;
+    count.textContent = candidates().length;
   }
 
   function headLine() {
@@ -280,7 +286,7 @@
           <p>${headLine()}</p>
         </div>
         <div class="ph-right"><span class="seg sc-store">${Object.entries(STORE_NAMES).map(([k, name]) =>
-          `<button class="seg-btn${k === store ? ' active' : ''}" data-store="${k}"${DATA[k] ? ` title="${esc(`${name} · ${DATA[k].items.length} 个候选`)}"` : ' disabled title="还没有扫描数据"'}>${k === 'ios' ? 'iOS' : 'GP'}${DATA[k] ? `<small>${DATA[k].items.length}</small>` : ''}</button>`).join('')}</span></div>
+          `<button class="seg-btn${k === store ? ' active' : ''}" data-store="${k}"${DATA[k] ? ` title="${esc(`${name} · ${DATA[k].items.length} 个候选`)}"` : ' disabled title="还没有扫描数据"'}>${k === 'ios' ? 'iOS' : 'GP'}${DATA[k] ? `<small>${k === store && D ? candidates().length : DATA[k].items.length}</small>` : ''}</button>`).join('')}</span></div>
       </div>`;
     if (!D) {
       root.innerHTML = head + `
@@ -308,6 +314,7 @@
         <span class="sc-lb">上线<span class="seg" data-seg="age">${AGES.map(([v, t]) => `<button class="seg-btn" data-v="${v}">${t}</button>`).join('')}</span></span>
         <span class="sc-lb">最贵内购<span class="seg" data-seg="price">${PRICES.map(([v, t]) => `<button class="seg-btn" data-v="${v}">${t}</button>`).join('')}</span></span>
       </div>
+      <section class="sc-pot" id="scPot" hidden></section>
       <div class="sc-tbl-meta" id="scMeta"></div>
       <div class="sc-wrap"><table class="sc-tbl">
         <colgroup id="scCols"></colgroup>
@@ -315,7 +322,7 @@
         <tbody id="scBody"></tbody>
       </table></div>
       <details class="sc-note"><summary>数据怎么算：筛选规则、变现效率、下载估算</summary><p>
-        <b>筛选规则</b>：${D.filter.min_release_date ? `上线不早于 ${D.filter.min_release_date}` : `上线 ≤ ${D.filter.max_age_days} 天`}；${D.filter.fresh_repeat_days ? `上架 ${D.filter.fresh_repeat_days} 天内、近 30 天免费榜和畅销榜各自至少上过 ${D.filter.fresh_repeat_min || 3} 天的新品标「常上榜」，今天掉出一个榜也先留着；` : ''}${isGp() ? '' : `美国先收总榜前 ${overallLimit()} 里免费榜和畅销榜都能对上的；分类榜再补总榜没有、但进了本分类两个榜的。TikTok、Facebook、Meta、Google、Apple 这类大公司不收录。`}<b>有下载量</b>：进本分类免费榜前 ${freeLimit()}${depthNote()}，且${dlName()} ≥ ${D.filter.min_daily_downloads.toLocaleString()}；
+        <b>筛选规则</b>：${D.filter.min_release_date ? `上线不早于 ${D.filter.min_release_date}` : `上线 ≤ ${D.filter.max_age_days} 天`}；${D.filter.fresh_repeat_days ? `上架 ${D.filter.fresh_repeat_days} 天内、近 30 天两个榜都反复出现、今天还在其中一个榜上的新品，放在「有潜力的新单品」，不写进主列表。今天两个榜都没有的，不沿用旧名次；` : ''}${isGp() ? '' : `美国先收总榜前 ${overallLimit()} 里免费榜和畅销榜都能对上的；分类榜再补总榜没有、但进了本分类两个榜的。TikTok、Facebook、Meta、Google、Apple 这类大公司不收录。`}<b>有下载量</b>：进本分类免费榜前 ${freeLimit()}${depthNote()}，且${dlName()} ≥ ${D.filter.min_daily_downloads.toLocaleString()}；
         <b>有付费</b>：进本分类畅销榜前 ${grossLimit()}，并且有价格大于 0 的内购。付费强弱看畅销榜，不卡最贵档位。${isGp()
           ? 'Google Play 只公开内购单项的最低价和最高价，看不到逐项价格和订阅周期。'
           : '苹果没有公开内购列表的排序依据，所以不判断哪个内购“最热”，只看最高价和最低价。'}<br />
@@ -370,7 +377,7 @@
 
   function renderTop() {
     const box = document.getElementById('scTop');
-    const picks = (D.top || []).map((p) => ({ ...p, r: D.items.find((x) => x.app_id === p.app_id) })).filter((p) => p.r);
+    const picks = (D.top || []).map((p) => ({ ...p, r: D.items.find((x) => x.app_id === p.app_id) })).filter((p) => p.r && !heldWatch(p.r));
     if (!picks.length) { box.hidden = true; return; }
     const rule = D.top_rule;
     box.innerHTML = `
@@ -410,7 +417,7 @@
 
   function themeGroups() {
     const map = {};
-    D.items.forEach((r) => { (map[r.theme || NONE] ||= []).push(r); });
+    candidates().forEach((r) => { (map[r.theme || NONE] ||= []).push(r); });
     return Object.entries(map).map(([name, apps]) => ({
       name, apps,
       devs: new Set(apps.map((r) => r.developer)).size,
@@ -458,7 +465,7 @@
   }
 
   function renderKpis() {
-    const all = D.items;
+    const all = candidates();
     const prices = all.map((r) => r.max_price).filter(Boolean).sort((a, b) => a - b);
     const median = prices.length ? prices[Math.floor(prices.length / 2)] : 0;
     const fresh = all.filter((r) => r.age <= 90).length;
@@ -493,7 +500,7 @@
     if (views) {
       const bc = D.by_country || {};
       const cs = D.global.countries.filter((c) => (bc[c] || []).length).sort((a, b) => bc[b].length - bc[a].length);
-      views.innerHTML = [['us', '美国榜', D.items.length, `已经进了美国分类榜（免费榜和畅销榜都上了）的新应用，下载量是美国等 ${countryN()} 个主流国家的合计`],
+      views.innerHTML = [['us', '美国榜', candidates().length, `已经进了美国分类榜（免费榜和畅销榜都上了）的新应用，下载量是美国等 ${countryN()} 个主流国家的合计`],
         ['abroad', '其他海外榜', (D.overseas || []).length, `美国还没上榜，但在 ${D.global.overseas_min_countries} 个以上其他国家有下载、${D.global.overseas_min_grossing} 个以上国家进了畅销榜的新应用`]]
         .map(([v, t, n, tip]) => `<button class="sc-view${view === v ? ' active' : ''}" data-view="${v}" title="${esc(tip)}">${t}<small>${n}</small></button>`).join('') +
         dropdown('country', '', cs.map((c) => ({ v: c, t: `${flagIcon(c)}${esc(cname(c))}`, n: bc[c].length })), isCountry() ? view : '',
@@ -503,7 +510,7 @@
     const base = baseFiltered();
     const counts = {}, total = {};
     base.forEach((r) => { counts[r.genre_id] = (counts[r.genre_id] || 0) + 1; });
-    D.items.forEach((r) => { total[r.genre_id] = (total[r.genre_id] || 0) + 1; });
+    candidates().forEach((r) => { total[r.genre_id] = (total[r.genre_id] || 0) + 1; });
     const genres = Object.keys(D.genres).filter((g) => total[g]).sort((a, b) => (total[b] || 0) - (total[a] || 0));
     document.getElementById('scGenreWrap').innerHTML = dropdown('genre', '分类',
       [{ v: 'all', t: '全部', n: base.length }, ...genres.map((g) => ({ v: g, t: `<i style="--g:${genreColor(g)}"></i>${esc(D.genres[g])}`, n: counts[g] || 0 }))],
@@ -569,8 +576,34 @@
     </tr>`;
   }
 
+  function renderPotential(rows) {
+    const box = document.getElementById('scPot');
+    if (!box) return;
+    if (!rows.length) { box.hidden = true; box.innerHTML = ''; return; }
+    const todayLine = (r) => {
+      const w = r.watch;
+      const on = [];
+      if (w.gross_date === D.date) on.push(`畅销 #${r.grossing_rank}`);
+      if (w.free_date === D.date) on.push(`免费 #${r.free_rank}`);
+      const miss = [];
+      if (w.gross_date !== D.date) miss.push('畅销榜');
+      if (w.free_date !== D.date) miss.push('免费榜');
+      return `今天在${on.join('、')}${miss.length ? `，不在${miss.join('、')}` : ''}`;
+    };
+    box.hidden = false;
+    box.innerHTML = `<div class="sc-top-h"><b>有潜力的新单品</b><span>${rows.length} 个</span><em title="上架半年内，近 30 天免费榜和畅销榜都反复出现，今天还在其中一个榜上。另一个榜今天没有，就不把旧名次写进主列表。">今天还在榜上，另一个榜先空着</em></div>
+      <div class="sc-pot-list">${rows.map((r) => `<button type="button" class="sc-pot-card" data-open="${r.app_id}">
+        <img src="${esc(r.icon)}" alt="" />
+        <span><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre)} · 上架 ${r.age} 天</small>
+        <em>${todayLine(r)} · 近 30 天免费榜 ${r.watch.free_days} 天、畅销榜 ${r.watch.gross_days} 天</em></span>
+      </button>`).join('')}</div>`;
+  }
+
   function renderRows() {
-    const rows = filtered();
+    const matched = filtered();
+    const potentials = view === 'us' && !isGp() ? matched.filter(promisingHeld) : [];
+    const rows = matched.filter((r) => !promisingHeld(r));
+    renderPotential(potentials);
     const body = document.getElementById('scBody');
     const cs = cols();
     document.getElementById('scCols').innerHTML = cs.map((c) => `<col style="width:${c[4] || 'auto'}">`).join('');
@@ -665,24 +698,19 @@
   function watchTag(r) {
     const w = r.watch;
     if (!w) return '';
-    const stay = w.held ? '今天没有同时在免费榜和畅销榜上，沿用最近一次名次留在名单里，避免榜单边缘波动把它刷掉。' : '两个榜都反复出现过。';
+    const stay = w.held ? '今天只在其中一个榜上，旧名次不写进主列表。' : '两个榜都反复出现过。';
     return `<span class="sc-watch" title="上架 ${r.age} 天。近 30 天免费榜 ${w.free_days} 天、畅销榜 ${w.gross_days} 天。${stay}">常上榜</span>`;
   }
 
   function rankBits(r) {
-    const w = r.watch;
-    if (!w || !w.held) return `<b>${rankWord(r.grossing_rank, r.gross_overall)}</b><span class="sc-sm">免费 ${rankWord(r.free_rank, r.free_overall)}</span>`;
-    const bits = [];
-    if (w.gross_date && w.gross_date !== D.date) bits.push(`畅销沿用 ${w.gross_date.slice(5)}`);
-    if (w.free_date && w.free_date !== D.date) bits.push(`免费沿用 ${w.free_date.slice(5)}`);
-    return `<b>#${r.grossing_rank}</b><span class="sc-sm">免费 #${r.free_rank}${bits.length ? ` · ${bits.join('，')}` : ''}</span>`;
+    return `<b>${rankWord(r.grossing_rank, r.gross_overall)}</b><span class="sc-sm">免费 ${rankWord(r.free_rank, r.free_overall)}</span>`;
   }
 
   function reasons(r) {
     const out = [];
     if (r.watch) {
       const w = r.watch;
-      out.push(`<b>常上榜</b>：上架 ${r.age} 天，近 30 天免费榜 <b>${w.free_days}</b> 天、畅销榜 <b>${w.gross_days}</b> 天。${w.held ? '今天没有同时在两个榜上，先沿用最近一次名次留在名单里。' : ''}`);
+      out.push(`<b>常上榜</b>：上架 ${r.age} 天，近 30 天免费榜 <b>${w.free_days}</b> 天、畅销榜 <b>${w.gross_days}</b> 天。${w.held ? '今天只在其中一个榜上，另一个榜没有最新名次，所以不沿用旧名次，放在「有潜力的新单品」。' : ''}`);
     }
     out.push(`<b>有下载量</b>：` + (r.free_overall
       ? `全部应用总榜免费第 ${r.free_rank} 名，估算日下载<b>${approx(r.est_downloads)}</b>。`
