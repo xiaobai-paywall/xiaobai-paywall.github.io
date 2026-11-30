@@ -46,6 +46,8 @@ min_daily_downloads = 1000
 # 苹果公开 RSS 最多 100 名，多出来的名次用商店接口补，接口最多给到 200
 us_free_limit = 150
 us_grossing_limit = 150
+# 美国「全部应用」总榜。商店接口能给到 200，分类名次换算成总榜名次时用它
+overall_limit = 200
 # 排除的头部开发者（与 App Store 上的开发者名完全一致）
 exclude_developers = [
   "Google LLC",

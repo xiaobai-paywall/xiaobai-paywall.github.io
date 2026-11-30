@@ -219,8 +219,8 @@ def fetch_store_chart(country, genre_id, chart, limit):
 
 def fetch_chart(country, genre_id, chart, limit=None):
     limit = limit or CHART_LIMIT
-    # 总榜继续用 RSS。美国分类免费榜、畅销榜超过 100 名时走商店接口
-    if limit > CHART_LIMIT and genre_id != OVERALL and chart in POP_IDS and STORE_FRONTS.get(country):
+    # 超过 100 名时走商店接口。总榜和分类榜都能给到约 200
+    if limit > CHART_LIMIT and chart in POP_IDS and STORE_FRONTS.get(country):
         try:
             return fetch_store_chart(country, genre_id, chart, limit)
         except Exception as exc:
@@ -459,9 +459,11 @@ def run_fetch(conn, cfg, today):
     for gid, gname in [(OVERALL, "全部应用"), *genres.items()]:
         for chart in CHARTS:
             try:
-                # 总榜仍只要前 100：换算样本靠总榜，总榜本身没有更长的公开榜。
-                # 美国分类免费榜和畅销榜收到配置的长度（目前都是 150）
-                limit = CHART_LIMIT if gid == OVERALL else us_list_limit(cfg, chart, gid)
+                # 美国总榜收到 overall_limit（目前 200）。分类榜按价值用 150 或 50。
+                if gid == OVERALL:
+                    limit = int((cfg.get("filter") or {}).get("overall_limit") or CHART_LIMIT)
+                else:
+                    limit = us_list_limit(cfg, chart, gid)
                 apps = fetch_chart(country, gid, chart, limit)
             except Exception as exc:
                 log(f"榜单抓取失败 {gname}/{chart}: {exc}")
@@ -1791,6 +1793,7 @@ def write_latest(conn, results, model, cfg, today):
         "generated_at": dt.datetime.now(BJT).replace(tzinfo=None).isoformat(timespec="seconds"),
         "store": STORE,
         "chart_limit": CHART_LIMIT,
+        "overall_limit": int((cfg.get("filter") or {}).get("overall_limit") or CHART_LIMIT) if STORE == "ios" else CHART_LIMIT,
         "free_limit": free_limit(cfg),
         "grossing_limit": grossing_limit(cfg),
         "country": cfg["country"],

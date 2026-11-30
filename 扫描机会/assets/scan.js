@@ -10,6 +10,7 @@
   const isGp = () => store === 'gp';
   const storeName = () => STORE_NAMES[store];
   const limit = () => D.chart_limit || 100;
+  const overallLimit = () => (D && D.overall_limit) || limit();
   // 美国分类免费榜、畅销榜可以比总榜和海外榜更长（目前都是 150）
   const freeLimit = () => (D && D.free_limit) || limit();
   const depthNote = () => {
@@ -157,7 +158,7 @@
     const head = (D.model.genre_head || {})[g];
     const tip = head
       ? `本分类畅销第 1 名大约排畅销总榜第 ${head} 名（近 14 天实测）。同样的分类名次，体量大的分类收入高得多`
-      : `本分类畅销第 1 名近 14 天都没进过畅销总榜前 ${limit()}，同样的分类名次收入最少`;
+      : `本分类畅销第 1 名近 14 天都没进过畅销总榜前 ${overallLimit()}，同样的分类名次收入最少`;
     if (!head) return { txt: '很小', cls: 'xs', head, tip };
     if (head <= 5) return { txt: '大', cls: 'lg', head, tip };
     if (head <= 25) return { txt: '中', cls: 'md', head, tip };
@@ -177,9 +178,9 @@
     return `<span class="sc-gross${top.length >= 5 ? ' hi' : ''}" title="${esc(tip)}">${top.length} 国畅销前 10</span>`;
   };
   const rangeTip = (chart, maxK, rank) => maxK
-    ? `本分类${chart}只能验证到前 ${maxK} 名（再往后的应用进不了总榜前 100），第 ${rank} 名超出范围，换算是外推的，可能差几倍到十倍`
-    : `这个分类最近没有应用同时进入${chart}和总榜前 100，换算无法验证`;
-  const guessTag = (r) => (r.fit_ok ? '' : '<span class="sc-guess" title="这个分类今天没有应用进入总榜前 100，换算系数是借另一个榜单推出来的，误差更大">推算</span>');
+    ? `本分类${chart}只能验证到前 ${maxK} 名（再往后的应用进不了总榜前 ${overallLimit()}），第 ${rank} 名超出范围，换算是外推的，可能差几倍到十倍`
+    : `这个分类最近没有应用同时进入${chart}和总榜前 ${overallLimit()}，换算无法验证`;
+  const guessTag = (r) => (r.fit_ok ? '' : `<span class="sc-guess" title="这个分类今天没有应用进入总榜前 ${overallLimit()}，换算系数是借另一个榜单推出来的，误差更大">推算</span>`);
   // Google Play 的日均新增：累计安装数相减得到的是实测，刚开始记录时只能用上线以来的平均
   const gpDlNote = (r) => (r.dl_src === 'delta' ? `近 ${r.dl_days} 天实测` : '上线以来日均');
   const gpDlTip = (r) => (r.dl_src === 'delta'
@@ -318,7 +319,7 @@
           : '苹果没有公开内购列表的排序依据，所以不判断哪个内购“最热”，只看最高价和最低价。'}<br />
         <b>变现效率</b>：免费榜名次 ÷ 畅销榜名次，只和同一分类里同时上了两个榜的应用比，分「前 x%」（前 30%）、「中游」、「靠后」（后 30%）三档，名次和百分比越小越好；表格里的圆点是名次位置，最左是本分类第 1 名（${effWin()}）。${hasGlobal() ? `美国榜里的变现效率合并了各国：每个国家各算一次这个比值，按各国估算日下载加权平均，在某国有下载却没进畅销榜按第 ${limit() + 1} 名算，所以海外下载多、但海外不赚钱的会被拉低；比较对象还是美国这个分类同时上两个榜的应用，上线早于 ${D.filter.min_release_date || (D.filter.max_age_days + ' 天前')} 的老应用没有各国数据，只用美国的值。` : ''}
         这是粗略排序：假设下载和收入随名次下降的速度差不多，没有真实收入校准，只用来排序，不参与筛选；能确定的付费信号是「进了本分类畅销榜前 ${grossLimit()}」和「有付费内购」。<br />
-        ${hasGlobal() ? `<b>全球畅销</b>：列表里「N 国畅销前 10」是这个产品在几个国家进了分类畅销榜前 10，说明产品本身在赚钱，也参与综合得分；鼠标放上去看各国名次。<br />` : ''}<b>分类体量</b>（只在详情里显示）：本分类畅销第 1 名大约排畅销总榜第几（近 14 天实测）：前 5 为「大」，6–25 为「中」，26–${limit()} 为「小」，进不了总榜前 ${limit()} 为「很小」。同样是分类第 10 名，体量大的分类收入可能高几十倍；只说明分类大小，不换算单个应用的收入。<br />
+        ${hasGlobal() ? `<b>全球畅销</b>：列表里「N 国畅销前 10」是这个产品在几个国家进了分类畅销榜前 10，说明产品本身在赚钱，也参与综合得分；鼠标放上去看各国名次。<br />` : ''}<b>分类体量</b>（只在详情里显示）：本分类畅销第 1 名大约排畅销总榜第几（近 14 天实测）：前 5 为「大」，6–25 为「中」，26–${overallLimit()} 为「小」，进不了总榜前 ${overallLimit()} 为「很小」。同样是分类第 10 名，体量大的分类收入可能高几十倍；只说明分类大小，不换算单个应用的收入。<br />
         ${hasGlobal() ? `<b>多国</b>：另外抓 ${D.global.countries.length} 个国家各分类的免费榜和畅销榜，用同一套方法按各国榜单名次换算日下载，再乘各国的体量系数；估算日下载 ≥ ${volMin()} 的国家算「有量」。
         美国下载不够 ${D.filter.min_daily_downloads.toLocaleString()}、但 ${D.global.overseas_min_countries} 个以上国家有量且合计够了的，也进美国榜。
         <b>其他海外榜</b>：不在美国榜里，但 ${D.global.overseas_min_countries} 个以上国家有量、${D.global.overseas_min_grossing} 个以上国家进了分类畅销榜，美国商店能查到价格大于 0 的内购。各国数字误差比美国大，适合比较哪个国家强，不适合当精确数字。<br />` : ''}
@@ -327,7 +328,7 @@
         刚开始记录、还没有更早的数时，先用「累计安装 ÷ 上线天数」，标「上线以来日均」，新品增长快时会低估。`
           : `<b>估算日下载</b>：先用每天同时出现在分类榜和「全部应用」总榜上的应用，把分类名次换算成总榜等效名次，再用 ${D.model.anchors} 个七麦真实日下载样本换算成日下载。
         只是量级参考，样本越多越准，在 config.toml 的 [calibration] 里添加。标「推算」的分类今天没有应用进总榜，误差更大。
-        总榜只公布前 100 名，每个分类只有排得很靠前的几名能验证换算，超出这个范围时不显示总榜名次，标「外推估算」。`}
+        总榜收到前 ${overallLimit()} 名，每个分类只有排进这个范围的名次能验证换算，超出时不显示总榜名次，标「外推估算」。`}
         ${D.history_days < 8 ? `排名变化需要积累 7 天以上数据，目前已积累 <b>${D.history_days} 天</b>。` : ''}
       </p></details>`;
   }
