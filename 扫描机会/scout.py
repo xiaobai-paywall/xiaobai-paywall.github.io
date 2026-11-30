@@ -1513,6 +1513,12 @@ def analyze(conn, cfg, today):
             peers = [v[0] for (g, _), v in eff.items() if g == gid]
             got = (ratio, 1 + sum(1 for x in peers if x > ratio), len(peers) + 1)
         eff_ratio, eff_pos, eff_n = got
+        # 沿用旧名次的新品可能这几天没有「同一天两个榜都在」，美国效率表里没有它
+        us = eff_us.get((gid, app_id)) if coef else None
+        if coef and not us:
+            ratio = free_rank / max(g_rank, 1)
+            peers = [v[0] for (g, _), v in eff_us.items() if g == gid]
+            us = (ratio, 1 + sum(1 for x in peers if x > ratio), len(peers) + 1)
 
         iap_row = conn.execute(
             "SELECT items FROM iap WHERE app_id=? AND country=?", (app_id, country)
@@ -1596,7 +1602,7 @@ def analyze(conn, cfg, today):
                 "eff": round(eff_ratio, 2),
                 "eff_pos": eff_pos,
                 "eff_n": eff_n,
-                "eff_us": [round(eff_us[(gid, app_id)][0], 2), *eff_us[(gid, app_id)][1:]] if coef else None,
+                "eff_us": [round(us[0], 2), *us[1:]] if us else None,
                 "fit_ok": gid in free_scale["fitted"],
                 "free_checked": in_range(free_scale, gid, free_rank),
                 "free_max_k": free_scale["max_k"].get(gid, 0),
