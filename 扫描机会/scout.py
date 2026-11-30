@@ -236,7 +236,7 @@ def developer_blocked(name, excluded):
         "pinduoduo", "pinterest", "linkedin", "discord", "salesforce", "paypal", "shopify",
         "dropbox", "nvidia", "warner", "hbo", "nbcuniversal", "peacock tv", "fox digital",
         "disney", "meitu", "snow corporation", "webtoon entertainment", "match group",
-        "univision", "sonos", "moonshot", "月之暗面",
+        "univision", "sonos", "moonshot", "月之暗面", "new leaf publishing",
     )
     if any(k in n for k in families):
         return True
