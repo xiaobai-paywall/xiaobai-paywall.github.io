@@ -248,12 +248,14 @@
   function headLine() {
     if (!D) return `每天扫描 ${storeName()} 分类榜单，找出高价订阅新品`;
     const months = Math.round(D.filter.max_age_days / 30);
-    const ageText = months >= 12 && months % 12 === 0 ? `${months / 12} 年` : `${months} 个月`;
+    const ageText = D.filter.min_release_date
+      ? `不早于 ${D.filter.min_release_date.slice(0, 4)} 年`
+      : (months >= 12 && months % 12 === 0 ? `${months / 12} 年内` : `${months} 个月内`);
     const genres = Object.keys(D.genres).length;
     const scope = hasGlobal()
       ? `汇总了美国等 ${countryN()} 个主流国家的数据`
       : `${D.country === 'us' ? '美国区' : D.country.toUpperCase() + ' 区'}`;
-    return `${scope} · ${storeName()} · ${genres} 个分类 · 上线 ${ageText}内的高价订阅新品`;
+    return `${scope} · ${storeName()} · ${genres} 个分类 · 上线${ageText}的高价订阅新品`;
   }
 
   function renderShell() {
@@ -299,11 +301,11 @@
         <tbody id="scBody"></tbody>
       </table></div>
       <details class="sc-note"><summary>数据怎么算：筛选规则、变现效率、下载估算</summary><p>
-        <b>筛选规则</b>：上线 ≤ ${D.filter.max_age_days} 天；<b>有下载量</b>：进本分类免费榜前 ${freeLimit()}，且${dlName()} ≥ ${D.filter.min_daily_downloads.toLocaleString()}；
+        <b>筛选规则</b>：${D.filter.min_release_date ? `上线不早于 ${D.filter.min_release_date}` : `上线 ≤ ${D.filter.max_age_days} 天`}；上架 ${D.filter.fresh_repeat_days || 180} 天内、近 30 天免费榜和畅销榜各自至少上过 ${D.filter.fresh_repeat_min || 3} 天的新品标「常上榜」，今天掉出一个榜也先留着；<b>有下载量</b>：进本分类免费榜前 ${freeLimit()}，且${dlName()} ≥ ${D.filter.min_daily_downloads.toLocaleString()}；
         <b>有付费</b>：进本分类畅销榜前 ${grossLimit()}，并且有价格大于 0 的内购。付费强弱看畅销榜，不卡最贵档位。${isGp()
           ? 'Google Play 只公开内购单项的最低价和最高价，看不到逐项价格和订阅周期。'
           : '苹果没有公开内购列表的排序依据，所以不判断哪个内购“最热”，只看最高价和最低价。'}<br />
-        <b>变现效率</b>：免费榜名次 ÷ 畅销榜名次，只和同一分类里同时上了两个榜的应用比，分「前 x%」（前 30%）、「中游」、「靠后」（后 30%）三档，名次和百分比越小越好；表格里的圆点是名次位置，最左是本分类第 1 名（${effWin()}）。${hasGlobal() ? `美国榜里的变现效率合并了各国：每个国家各算一次这个比值，按各国估算日下载加权平均，在某国有下载却没进畅销榜按第 ${limit() + 1} 名算，所以海外下载多、但海外不赚钱的会被拉低；比较对象还是美国这个分类同时上两个榜的应用，上线超过 ${D.filter.max_age_days} 天的老应用没有各国数据，只用美国的值。` : ''}
+        <b>变现效率</b>：免费榜名次 ÷ 畅销榜名次，只和同一分类里同时上了两个榜的应用比，分「前 x%」（前 30%）、「中游」、「靠后」（后 30%）三档，名次和百分比越小越好；表格里的圆点是名次位置，最左是本分类第 1 名（${effWin()}）。${hasGlobal() ? `美国榜里的变现效率合并了各国：每个国家各算一次这个比值，按各国估算日下载加权平均，在某国有下载却没进畅销榜按第 ${limit() + 1} 名算，所以海外下载多、但海外不赚钱的会被拉低；比较对象还是美国这个分类同时上两个榜的应用，上线早于 ${D.filter.min_release_date || (D.filter.max_age_days + ' 天前')} 的老应用没有各国数据，只用美国的值。` : ''}
         这是粗略排序：假设下载和收入随名次下降的速度差不多，没有真实收入校准，只用来排序，不参与筛选；能确定的付费信号是「进了本分类畅销榜前 ${grossLimit()}」和「有付费内购」。<br />
         ${hasGlobal() ? `<b>全球畅销</b>：列表里「N 国畅销前 10」是这个产品在几个国家进了分类畅销榜前 10，说明产品本身在赚钱，也参与综合得分；鼠标放上去看各国名次。<br />` : ''}<b>分类体量</b>（只在详情里显示）：本分类畅销第 1 名大约排畅销总榜第几（近 14 天实测）：前 5 为「大」，6–25 为「中」，26–${limit()} 为「小」，进不了总榜前 ${limit()} 为「很小」。同样是分类第 10 名，体量大的分类收入可能高几十倍；只说明分类大小，不换算单个应用的收入。<br />
         ${hasGlobal() ? `<b>多国</b>：另外抓 ${D.global.countries.length} 个国家各分类的免费榜和畅销榜，用同一套方法按各国榜单名次换算日下载，再乘各国的体量系数；估算日下载 ≥ ${volMin()} 的国家算「有量」。
@@ -589,10 +591,10 @@
       const lvl = r.score >= 110 ? '' : r.score >= 85 ? ' mid' : ' low';
       const gt = grossTag(r);
       return `<tr data-id="${r.app_id}" tabindex="0" aria-label="${esc(r.name)}，打开详情">
-        <td data-l="应用"><div class="sc-app"><img src="${esc(r.icon)}" alt="" loading="lazy" /><div><div class="nm" title="${esc(r.name)}">${esc(r.name)}</div><div class="cd" title="${esc(r.developer)}">${esc(r.developer)}</div>${gt ? `<div class="sc-m-only">${gt}</div>` : ''}</div></div></td>
+        <td data-l="应用"><div class="sc-app"><img src="${esc(r.icon)}" alt="" loading="lazy" /><div><div class="nm" title="${esc(r.name)}">${esc(r.name)}${watchTag(r)}</div><div class="cd" title="${esc(r.developer)}">${esc(r.developer)}</div>${gt ? `<div class="sc-m-only">${gt}</div>` : ''}</div></div></td>
         <td class="l" data-l="分类"><span class="sc-tag" style="--g:${genreColor(r.genre_id)}">${esc(r.genre)}</span>${gt}${r.theme ? `<span class="sc-sm sc-theme-of">${esc(r.theme)}</span>` : ''}</td>
         <td data-l="上线">${r.age} 天<span class="sc-sm">${r.release_date.slice(2).replace(/-/g, '/')}</span></td>
-        <td data-l="畅销 / 免费"><b>#${r.grossing_rank}</b><span class="sc-sm">免费 #${r.free_rank}</span></td>
+        <td data-l="畅销 / 免费">${rankBits(r)}</td>
         <td data-l="${hasGlobal() ? scopeDl() : dlName()}">${dlCell(r)}</td>
         <td data-l="变现效率" title="${effTip(r)}"><span class="sc-ratio sc-eff ${effLevel(r).cls}">${effBar(r)}${effLevel(r).txt}</span><span class="sc-sm">本分类第 ${r.eff_pos}/${r.eff_n}</span></td>
         <td data-l="最贵内购"><span class="sc-price">${money(r.max_price)}</span><span class="sc-sm">${pi.maxPer ? `<span class="sc-per">${pi.maxPer}</span>` : ''}最低 ${money(r.min_price)}${isGp() ? '' : ` · ${pi.tiers} 档`}</span></td>
@@ -638,8 +640,28 @@
       <div class="sc-legend"><span><i class="ln-g"></i>畅销榜</span><span><i class="ln-f"></i>免费榜</span><span>越靠上名次越好</span></div>`;
   }
 
+  function watchTag(r) {
+    const w = r.watch;
+    if (!w) return '';
+    const stay = w.held ? '今天没有同时在免费榜和畅销榜上，沿用最近一次名次留在名单里，避免榜单边缘波动把它刷掉。' : '两个榜都反复出现过。';
+    return `<span class="sc-watch" title="上架 ${r.age} 天。近 30 天免费榜 ${w.free_days} 天、畅销榜 ${w.gross_days} 天。${stay}">常上榜</span>`;
+  }
+
+  function rankBits(r) {
+    const w = r.watch;
+    if (!w || !w.held) return `<b>#${r.grossing_rank}</b><span class="sc-sm">免费 #${r.free_rank}</span>`;
+    const bits = [];
+    if (w.gross_date && w.gross_date !== D.date) bits.push(`畅销沿用 ${w.gross_date.slice(5)}`);
+    if (w.free_date && w.free_date !== D.date) bits.push(`免费沿用 ${w.free_date.slice(5)}`);
+    return `<b>#${r.grossing_rank}</b><span class="sc-sm">免费 #${r.free_rank}${bits.length ? ` · ${bits.join('，')}` : ''}</span>`;
+  }
+
   function reasons(r) {
     const out = [];
+    if (r.watch) {
+      const w = r.watch;
+      out.push(`<b>常上榜</b>：上架 ${r.age} 天，近 30 天免费榜 <b>${w.free_days}</b> 天、畅销榜 <b>${w.gross_days}</b> 天。${w.held ? '今天没有同时在两个榜上，先沿用最近一次名次留在名单里。' : ''}`);
+    }
     out.push(`<b>有下载量</b>：${esc(r.genre)}分类免费榜第 ${r.free_rank} 名，` + (isGp()
       ? `Google Play 公布的累计安装 <b>${(r.installs || 0).toLocaleString()}</b>，日均新增<b>${approx(r.est_downloads)}</b>` +
         (r.dl_src === 'delta' ? `（近 ${r.dl_days} 天实测）。` : '（上线以来的平均，攒够 2 天数据后改用实测，新品增长快时会低估）。')
@@ -739,7 +761,7 @@
     dlg.innerHTML = `
       <div class="sc-dh">
         <img src="${esc(r.icon)}" alt="" />
-        <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag" style="--g:${genreColor(r.genre_id)}">${esc(r.genre)}</span>${grossTag(r)}${sizeTag(r.genre_id)}${r.theme ? `<span class="sc-dh-theme" title="${esc(r.theme)}">${esc(r.theme)}</span>` : ''}</p></div>
+        <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag" style="--g:${genreColor(r.genre_id)}">${esc(r.genre)}</span>${watchTag(r)}${grossTag(r)}${sizeTag(r.genre_id)}${r.theme ? `<span class="sc-dh-theme" title="${esc(r.theme)}">${esc(r.theme)}</span>` : ''}</p></div>
         <button class="dlg-x" data-close aria-label="关闭">×</button>
       </div>
       <div class="sc-dbody">

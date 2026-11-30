@@ -431,10 +431,24 @@ def has_paid_item(prices):
     return any(p > 0 for p in prices)
 
 
+def release_floor(cfg, today):
+    """候选上线日期的下限。配了 min_release_date 就固定在那一天，否则用 max_age_days 倒推。"""
+    raw = str((cfg.get("filter") or {}).get("min_release_date") or "")[:10]
+    if len(raw) == 10:
+        return raw
+    days = int(cfg["filter"]["max_age_days"])
+    return (dt.date.fromisoformat(today) - dt.timedelta(days=days)).isoformat()
+
+
+def age_span(cfg, today):
+    """下限到今天的天数，给新鲜度打分和页面文案用。"""
+    return (dt.date.fromisoformat(today) - dt.date.fromisoformat(release_floor(cfg, today))).days
+
+
 def run_fetch(conn, cfg, today):
     country = cfg["country"]
     genres = cfg["genres"]
-    age_limit = cfg["filter"]["max_age_days"]
+    floor = release_floor(cfg, today)
 
     chart_apps = {}
     for gid, gname in [(OVERALL, "全部应用"), *genres.items()]:
@@ -490,7 +504,7 @@ def run_fetch(conn, cfg, today):
             (today, country),
         )
     }
-    cutoff = (dt.date.fromisoformat(today) - dt.timedelta(days=age_limit)).isoformat()
+    cutoff = floor
     refresh_before = (
         dt.date.fromisoformat(today) - dt.timedelta(days=cfg["fetch"]["iap_refresh_days"])
     ).isoformat()
@@ -537,7 +551,7 @@ def run_fetch_global(conn, cfg, today):
     if not countries:
         return
     genres = cfg["genres"]
-    cutoff = (dt.date.fromisoformat(today) - dt.timedelta(days=cfg["filter"]["max_age_days"])).isoformat()
+    cutoff = release_floor(cfg, today)
     tasks = [(c, gid, chart) for c in countries for gid in [OVERALL, *genres] for chart in CHARTS]
 
     def worker(task):
@@ -654,7 +668,7 @@ def run_fetch_overseas(conn, cfg, today):
              d.get("averageUserRating"), d.get("userRatingCount"), today),
         )
     refresh_before = (dt.date.fromisoformat(today) - dt.timedelta(days=cfg["fetch"]["iap_refresh_days"])).isoformat()
-    cutoff = (dt.date.fromisoformat(today) - dt.timedelta(days=cfg["filter"]["max_age_days"])).isoformat()
+    cutoff = release_floor(cfg, today)
     fresh = {r["app_id"] for r in conn.execute(
         f"SELECT app_id FROM apps WHERE release_date>=? AND app_id IN ({','.join('?' * len(ids))})", (cutoff, *ids))} if ids else set()
     todo = [
@@ -710,7 +724,7 @@ def run_fetch_gp(conn, cfg, today):
         log(f"{cfg['genres'].get(gid, '全部应用')}: 免费 {len(lists.get('free', []))} / 畅销 {len(lists.get('grossing', []))}")
     conn.commit()
 
-    cutoff = (dt.date.fromisoformat(today) - dt.timedelta(days=cfg["filter"]["max_age_days"])).isoformat()
+    cutoff = release_floor(cfg, today)
     todo = []
     for app_id in pool:
         row = conn.execute("SELECT release_date FROM apps WHERE app_id=?", (app_id,)).fetchone()
@@ -1369,6 +1383,10 @@ def pick_top(results, cfg):
 def analyze(conn, cfg, today):
     country = cfg["country"]
     f = cfg["filter"]
+    floor = release_floor(cfg, today)
+    span = max(age_span(cfg, today), 1)
+    fresh_days = int(f.get("fresh_repeat_days") or 180)
+    repeat_min = int(f.get("fresh_repeat_min") or 3)
     genres = cfg["genres"]
     excluded = set(f.get("exclude_developers", []))
     today_d = dt.date.fromisoformat(today)
@@ -1417,6 +1435,17 @@ def analyze(conn, cfg, today):
         "eff_days": eff_days,
     }
 
+    # 近 30 天每个分类、每个榜出现过的日期和名次。半年内的新品如果两个榜都反复上过，
+    # 今天掉出一个榜也先留着，避免名次在榜单边缘波动时从名单里消失。
+    pres = {}
+    for r in conn.execute(
+        "SELECT genre_id, app_id, chart, date, rank FROM ranks WHERE country=? AND date>=? AND genre_id!=?",
+        (country, since, OVERALL),
+    ):
+        if r["genre_id"] not in genres or r["chart"] not in ("free", "grossing"):
+            continue
+        pres.setdefault((r["genre_id"], r["app_id"]), {"free": {}, "grossing": {}})[r["chart"]][r["date"]] = r["rank"]
+
     best = {}
     for r in conn.execute(
         "SELECT genre_id, rank, app_id FROM ranks WHERE date=? AND country=? AND chart='grossing'",
@@ -1427,23 +1456,38 @@ def analyze(conn, cfg, today):
         if r["app_id"] not in best or r["rank"] < best[r["app_id"]][1]:
             best[r["app_id"]] = (r["genre_id"], r["rank"])
 
-    results = []
+    # (app_id, genre, 畅销名次, 免费名次, 是否沿用旧名次, 免费天数, 畅销天数, 免费日期, 畅销日期)
+    jobs = []
     for app_id, (gid, g_rank) in best.items():
+        slot = pres.get((gid, app_id), {"free": {}, "grossing": {}})
+        free_today = slot["free"].get(today)
+        if free_today is not None:
+            jobs.append((app_id, gid, g_rank, free_today, False, len(slot["free"]), len(slot["grossing"]), today, today))
+            continue
+        if len(slot["free"]) >= repeat_min and len(slot["grossing"]) >= repeat_min:
+            f_date = max(slot["free"])
+            jobs.append((app_id, gid, g_rank, slot["free"][f_date], True, len(slot["free"]), len(slot["grossing"]), f_date, today))
+    seen = {job[0] for job in jobs}
+    extra = {}
+    for (gid, app_id), slot in pres.items():
+        if app_id in seen or len(slot["free"]) < repeat_min or len(slot["grossing"]) < repeat_min:
+            continue
+        g_date, f_date = max(slot["grossing"]), max(slot["free"])
+        g_rank = slot["grossing"][g_date]
+        prev = extra.get(app_id)
+        if prev is None or g_rank < prev[2]:
+            extra[app_id] = (app_id, gid, g_rank, slot["free"][f_date], True, len(slot["free"]), len(slot["grossing"]), f_date, g_date)
+    jobs.extend(extra.values())
+
+    results = []
+    for app_id, gid, g_rank, free_rank, held, free_days, gross_days, free_date, gross_date in jobs:
         app = conn.execute("SELECT * FROM apps WHERE app_id=?", (app_id,)).fetchone()
-        if not app or not app["release_date"] or app["developer"] in excluded:
+        if not app or not app["release_date"] or app["release_date"] < floor or app["developer"] in excluded:
             continue
         age = (today_d - dt.date.fromisoformat(app["release_date"])).days
-        if age > f["max_age_days"]:
+        # 沿用旧名次只留给上架半年内、两个榜都反复出现过的新品
+        if held and age > fresh_days:
             continue
-
-        free_row = conn.execute(
-            "SELECT rank FROM ranks WHERE date=? AND country=? AND genre_id=? AND chart='free' AND app_id=?",
-            (today, country, gid, app_id),
-        ).fetchone()
-        # 有下载量：必须进了本分类免费榜，且估算日下载达到门槛
-        if not free_row:
-            continue
-        free_rank = free_row["rank"]
         eq_free = equivalent_rank(free_scale, gid, free_rank)
         if STORE == "gp":
             downloads, dl_src, dl_days, installs = gp_downloads(conn, app_id, today, age)
@@ -1463,7 +1507,12 @@ def analyze(conn, cfg, today):
             global_dl >= f["min_daily_downloads"] and vol_countries >= cfg.get("global", {}).get("overseas_min_countries", 3)
         ):
             continue
-        eff_ratio, eff_pos, eff_n = eff[(gid, app_id)]
+        got = eff.get((gid, app_id))
+        if not got:
+            ratio = free_rank / max(g_rank, 1)
+            peers = [v[0] for (g, _), v in eff.items() if g == gid]
+            got = (ratio, 1 + sum(1 for x in peers if x > ratio), len(peers) + 1)
+        eff_ratio, eff_pos, eff_n = got
 
         iap_row = conn.execute(
             "SELECT items FROM iap WHERE app_id=? AND country=?", (app_id, country)
@@ -1513,7 +1562,7 @@ def analyze(conn, cfg, today):
             + (1 - (eff_pos - 1) / max(eff_n - 1, 1)) * 50
             + min(max_price * 0.6, 100) * 0.6
             + max(min(delta_7 or 0, 50), -50) * 0.8
-            + (f["max_age_days"] - age) / f["max_age_days"] * 20
+            + (span - age) / span * 20
             # 全球畅销：几个国家进了分类畅销榜前 10，美国以外也赚钱的加分
             + min(sum(1 for x in countries if x["g"] and x["g"] <= 10), 8) * 2.5
         )
@@ -1564,6 +1613,13 @@ def analyze(conn, cfg, today):
                 "global_dl": global_dl,
                 "vol_countries": vol_countries,
                 "score": round(score, 1),
+                "watch": {
+                    "free_days": free_days,
+                    "gross_days": gross_days,
+                    "held": held,
+                    "free_date": free_date,
+                    "gross_date": gross_date,
+                } if age <= fresh_days and free_days >= repeat_min and gross_days >= repeat_min else None,
             }
         )
 
@@ -1593,6 +1649,7 @@ def abroad_lists(conn, cfg, today, abroad, results, summaries, us_row):
     返回 (海外机会, {国家: [{id, f, g, dl, score}]}, {应用: 信息})；信息只放不在美国名单和海外机会里的应用。
     """
     f, country = cfg["filter"], cfg["country"]
+    floor, span = release_floor(cfg, today), max(age_span(cfg, today), 1)
     g_min = cfg.get("global", {}).get("min_country_downloads", 300)
     excluded = set(f.get("exclude_developers", []))
     today_d = dt.date.fromisoformat(today)
@@ -1611,7 +1668,7 @@ def abroad_lists(conn, cfg, today, abroad, results, summaries, us_row):
         items = json.loads(iap_row["items"])
         prices = [parse_price(p) for _, p in items]
         max_price = max(prices, default=0.0)
-        if age > f["max_age_days"] or not has_paid_item(prices):
+        if app["release_date"] < floor or not has_paid_item(prices):
             return None
         info = load_info(conn, summaries, app_id, country)
         us = us_row(app_id)
@@ -1623,7 +1680,7 @@ def abroad_lists(conn, cfg, today, abroad, results, summaries, us_row):
             vol * 8 + len(gross) * 4
             + min(max(math.log10(max(global_dl, 1)) - 2.5, 0), 2.5) * 20
             + min(max_price * 0.6, 100) * 0.6
-            + (f["max_age_days"] - age) / f["max_age_days"] * 20
+            + (span - age) / span * 20
         )
         # 分类用它上榜的分类（各国分类编号相同），和美国名单显示同样的中文名
         gid = (conn.execute(
@@ -1661,7 +1718,7 @@ def abroad_lists(conn, cfg, today, abroad, results, summaries, us_row):
                 + (1 - (x["g"] - 1) / CHART_LIMIT) * 40
                 + min(base["max_price"] * 0.6, 100) * 0.6
                 + min(base["vol_countries"], 10) * 3
-                + (f["max_age_days"] - base["age"]) / f["max_age_days"] * 20
+                + (span - base["age"]) / span * 20
             )
             by_country[x["c"]].append({"id": app_id, "f": x["f"], "g": x["g"], "dl": x["dl"], "score": round(score, 1)})
     for rows in by_country.values():
@@ -1707,7 +1764,11 @@ def write_latest(conn, results, model, cfg, today):
         "grossing_limit": grossing_limit(cfg),
         "country": cfg["country"],
         "genres": cfg["genres"],
-        "filter": {k: v for k, v in cfg["filter"].items() if k != "exclude_developers"},
+        "filter": {
+            **{k: v for k, v in cfg["filter"].items() if k != "exclude_developers"},
+            "min_release_date": release_floor(cfg, today),
+            "max_age_days": age_span(cfg, today),
+        },
         "scanned_apps": scanned,
         "history_days": days,
         "model": model,
