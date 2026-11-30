@@ -48,7 +48,7 @@ us_free_limit = 150
 us_grossing_limit = 150
 # 美国「全部应用」总榜。商店接口能给到 200，分类名次换算成总榜名次时用它
 overall_limit = 200
-# 排除的大公司。忽略大小写；TikTok、Facebook、Meta、Google、Apple 的其它主体也会挡掉
+# 排除的大公司。忽略大小写。代码里还会按公司挡住 GitHub、Amazon、Netflix、腾讯、快手、美图等主体
 exclude_developers = [
   "Google LLC",
   "Microsoft Corporation",

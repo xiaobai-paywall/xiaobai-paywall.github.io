@@ -225,12 +225,17 @@ def developer_blocked(name, excluded):
         return True
     families = (
         "tiktok", "bytedance", "meta platforms", "facebook", "instagram", "whatsapp",
-        "google", "youtube", "microsoft", "adobe", "openai", "anthropic", "bending spoons",
-        "lemon inc",
+        "google", "youtube", "microsoft", "github", "adobe", "openai", "anthropic", "bending spoons",
+        "lemon inc", "amazon", "netflix", "spotify", "samsung", "nintendo", "tencent", "alibaba",
+        "alipay", "baidu", "huawei", "xiaomi", "netease", "kuaishou", "kling ai", "meituan",
+        "pinduoduo", "pinterest", "linkedin", "discord", "salesforce", "paypal", "shopify",
+        "dropbox", "nvidia", "warner", "hbo", "nbcuniversal", "peacock tv", "fox digital",
+        "disney", "meitu", "snow corporation", "webtoon entertainment", "match group",
+        "univision", "sonos",
     )
     if any(k in n for k in families):
         return True
-    return re.search(r"(^|[^a-z])apple([^a-z]|$)", n) is not None
+    return any(re.search(rf"(^|[^a-z]){w}([^a-z]|$)", n) for w in ("apple", "sony", "uber", "ibm", "nba"))
 
 
 def fetch_store_chart(country, genre_id, chart, limit):

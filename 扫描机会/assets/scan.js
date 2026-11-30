@@ -69,8 +69,17 @@
   const hasLatestRank = (r) => r.watch.free_date === D.date || r.watch.gross_date === D.date;
   const staleHeld = (r) => heldWatch(r) && !hasLatestRank(r);
   const promisingHeld = (r) => heldWatch(r) && hasLatestRank(r);
-  const candidates = () => (D.items || []).filter((r) => !staleHeld(r));
-  const list = () => (!hasGlobal() || view === 'us' ? candidates() : view === 'abroad' ? D.overseas || [] : countryRows(view));
+  // 和 scout.py 的 developer_blocked 同一份。著名大厂不进主列表、海外榜和下架通知。
+  const BIG_FAMILIES = ['tiktok', 'bytedance', 'meta platforms', 'facebook', 'instagram', 'whatsapp', 'google', 'youtube', 'microsoft', 'github', 'adobe', 'openai', 'anthropic', 'bending spoons', 'lemon inc', 'amazon', 'netflix', 'spotify', 'samsung', 'nintendo', 'tencent', 'alibaba', 'alipay', 'baidu', 'huawei', 'xiaomi', 'netease', 'kuaishou', 'kling ai', 'meituan', 'pinduoduo', 'pinterest', 'linkedin', 'discord', 'salesforce', 'paypal', 'shopify', 'dropbox', 'nvidia', 'warner', 'hbo', 'nbcuniversal', 'peacock tv', 'fox digital', 'disney', 'meitu', 'snow corporation', 'webtoon entertainment', 'match group', 'univision', 'sonos'];
+  const BIG_WORDS = ['apple', 'sony', 'uber', 'ibm', 'nba'];
+  const developerBlocked = (name) => {
+    const n = String(name || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (!n) return false;
+    if (BIG_FAMILIES.some((k) => n.includes(k))) return true;
+    return BIG_WORDS.some((w) => new RegExp(`(^|[^a-z])${w}([^a-z]|$)`).test(n));
+  };
+  const candidates = () => (D.items || []).filter((r) => !staleHeld(r) && !developerBlocked(r.developer));
+  const list = () => (!hasGlobal() || view === 'us' ? candidates() : view === 'abroad' ? (D.overseas || []).filter((r) => !developerBlocked(r.developer)) : countryRows(view).filter((r) => !developerBlocked(r.developer)));
   const volMin = () => (D.global ? D.global.min_country_downloads : 300);
   const AGES = [['all', '全部'], ['90', '90 天内'], ['180', '180 天内'], ['365', '一年内']];
   const DLS = [['all', '全部'], ['3000', '≥ 3000'], ['5000', '≥ 5000']];
@@ -378,7 +387,7 @@
 
   function renderTop() {
     const box = document.getElementById('scTop');
-    const picks = (D.top || []).map((p) => ({ ...p, r: D.items.find((x) => x.app_id === p.app_id) })).filter((p) => p.r && !heldWatch(p.r));
+    const picks = (D.top || []).map((p) => ({ ...p, r: D.items.find((x) => x.app_id === p.app_id) })).filter((p) => p.r && !heldWatch(p.r) && !developerBlocked(p.r.developer));
     if (!picks.length) { box.hidden = true; return; }
     const rule = D.top_rule;
     box.innerHTML = `
@@ -662,7 +671,7 @@
 
   function renderRemoved() {
     const box = document.getElementById('scOff');
-    const rows = (D && D.removed) || [];
+    const rows = ((D && D.removed) || []).filter((r) => !developerBlocked(r.developer));
     if (!box) return;
     if (!rows.length || isGp()) { box.hidden = true; box.innerHTML = ''; return; }
     box.hidden = false;
