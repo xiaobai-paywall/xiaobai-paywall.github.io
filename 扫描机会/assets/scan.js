@@ -34,7 +34,11 @@
   const root = document.getElementById('scan');
   const dlg = document.getElementById('scanDlg');
   const potDlg = document.getElementById('scanPotDlg');
+  const alertDlg = document.getElementById('scanAlertDlg');
   let potRows = [];
+  let alertRows = [];
+  const ALERT_INBOX = 'scan-alert-inbox-v1';
+  const ALERT_READ = 'scan-alert-read-v1';
   const LS_KEY = 'scan-ui-v1';
   const PALETTE = ['250,204,21', '79,140,255', '52,211,153', '251,146,60', '236,72,153', '45,212,191', '167,139,250', '34,211,238', '163,230,53', '96,165,250', '248,113,113', '148,163,184', '244,114,182'];
   // 其他海外榜的行没有美国专属的字段，排序时用全球的对应值
@@ -310,14 +314,12 @@
     }
     root.innerHTML = head + `
       <div class="sc-kpis" id="scKpis"></div>
-      <section class="sc-off" id="scOff" hidden></section>
       <section class="sc-top" id="scTop"></section>
       <section class="sc-themes" id="scThemes"></section>
       <div class="sc-toolbar">
         ${hasGlobal() ? `<div class="sc-views" id="scViews"></div>` : ''}
         <div class="sc-tools">
           <span class="sc-dd-slot" id="scGenreWrap"></span>
-          <button type="button" class="sc-sel sc-pot-open" id="scPotOpen" hidden aria-haspopup="dialog" aria-controls="scanPotDlg" title="上架半年内，近 30 天两个榜都反复出现，今天还在其中一个榜上"><span>有潜力的新单品</span><b>0</b></button>
           <button type="button" class="sc-sel sc-filter-toggle" id="scFilterToggle" aria-expanded="false" aria-controls="scBar"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>筛选</span></button>
           <span class="sc-dd-slot" id="scSortWrap"></span>
         </div>
@@ -478,23 +480,22 @@
 
   function renderKpis() {
     const all = candidates();
-    const prices = all.map((r) => r.max_price).filter(Boolean).sort((a, b) => a - b);
-    const median = prices.length ? prices[Math.floor(prices.length / 2)] : 0;
     const fresh = all.filter((r) => r.age <= 90).length;
     const rising = all.filter((r) => r.new_7 || r.delta_7 > 0).length;
     const enough = enoughHistory();
-    const copyable = themeGroups().filter((g) => g.name !== NONE && g.devs >= 3).length;
     const gross = all.filter((r) => (r.countries || []).filter((x) => x.g && x.g <= 10).length >= 2).length;
     const kpi = (label, val, unit, tip, key) =>
       `<div class="sc-kpi${key ? ' key' : ''}" title="${esc(tip)}"><span>${label}</span><b>${val}${unit ? `<small>${unit}</small>` : ''}</b></div>`;
+    const go = (id, cls, label, tip) =>
+      `<button type="button" class="sc-kpi sc-kpi-go ${cls}" id="${id}" hidden aria-haspopup="dialog" title="${esc(tip)}"><span>${label}</span><b>0<small>个</small></b></button>`;
     document.getElementById('scKpis').innerHTML = [
       kpi('今日候选', all.length, '个', `共扫描 ${D.scanned_apps.toLocaleString()} 个应用`, true),
       kpi(`${hasGlobal() ? `${countryN()} 国日下载` : '日下载'} ≥ 3000`, all.filter((r) => gdl(r) >= 3000).length, '个', hasGlobal() ? `${scopeDl()} ≥ 3000 的候选，只统计这 ${countryN()} 个国家` : `${dlName()} ≥ 3000 的候选`),
-      kpi('可复制功能', copyable, '类', '3 个以上不同开发者的新品都进了畅销榜的功能'),
       hasGlobal() ? kpi('多国畅销', gross, '个', '在 2 个以上国家进了分类畅销榜前 10 的候选') : '',
-      kpi('最贵内购中位数', money(median), '', '一半候选的最高价位高于这个价'),
       enough ? kpi('7 日上升', rising, '个', '畅销榜名次比一周前更靠前，或新进榜')
         : kpi('90 天内上线', fresh, '个', `7 日变化要积累 7 天数据，目前 ${D.history_days} 天`),
+      go('scPotOpen', 'sc-kpi-pot', '有潜力的新单品', '上架半年内，近 30 天两个榜都反复出现，今天还在其中一个榜上'),
+      go('scAlertOpen', 'sc-kpi-alert', '突然下架', '一直在榜，商店里已经查不到。没点开就一直留在这里'),
     ].join('');
   }
 
@@ -603,13 +604,14 @@
     return { on: on.join('、'), miss: miss.join('、'), best };
   }
 
-  function renderPotential(rows) {
+  function renderPotential() {
     const btn = document.getElementById('scPotOpen');
+    const rows = !D || isGp() ? [] : candidates().filter(promisingHeld);
     potRows = rows.slice().sort((a, b) => potToday(a).best - potToday(b).best);
     if (!btn) return;
     btn.hidden = !potRows.length;
     const n = btn.querySelector('b');
-    if (n) n.textContent = String(potRows.length);
+    if (n) n.innerHTML = `${potRows.length}<small>个</small>`;
     if (potDlg?.open) fillPotential();
   }
 
@@ -640,9 +642,8 @@
 
   function renderRows() {
     const matched = filtered();
-    const potentials = view === 'us' && !isGp() ? matched.filter(promisingHeld) : [];
     const rows = matched.filter((r) => !promisingHeld(r));
-    renderPotential(potentials);
+    renderPotential();
     const body = document.getElementById('scBody');
     const cs = cols();
     document.getElementById('scCols').innerHTML = cs.map((c) => `<col style="width:${c[4] || 'auto'}">`).join('');
@@ -698,18 +699,64 @@
     }).join('');
   }
 
+  function alertReadSet() {
+    try { return new Set(JSON.parse(localStorage.getItem(ALERT_READ) || '[]')); }
+    catch { return new Set(); }
+  }
+
+  function alertInboxRows() {
+    if (!D || isGp()) return [];
+    const read = alertReadSet();
+    let saved = [];
+    try { saved = JSON.parse(localStorage.getItem(ALERT_INBOX) || '[]'); } catch { saved = []; }
+    const map = new Map();
+    saved.forEach((r) => { if (r && r.app_id) map.set(String(r.app_id), r); });
+    (D.removed || []).forEach((r) => {
+      if (r && r.app_id && !developerBlocked(r.developer)) map.set(String(r.app_id), r);
+    });
+    const live = new Set([...(D.items || []), ...(D.overseas || [])].map((r) => String(r.app_id)));
+    [...map.keys()].forEach((id) => { if (live.has(id)) map.delete(id); });
+    try { localStorage.setItem(ALERT_INBOX, JSON.stringify([...map.values()].slice(0, 200))); } catch { /* 隐私模式写不进去时，这次扫描里的下架仍然显示 */ }
+    return [...map.values()]
+      .filter((r) => !read.has(String(r.app_id)) && !developerBlocked(r.developer))
+      .sort((a, b) => (b.days_on || 0) - (a.days_on || 0) || (a.last_rank || 999) - (b.last_rank || 999));
+  }
+
+  function markAlertsRead(rows) {
+    const read = alertReadSet();
+    rows.forEach((r) => read.add(String(r.app_id)));
+    try { localStorage.setItem(ALERT_READ, JSON.stringify([...read].slice(-400))); } catch { /* 记不住已读时，下次打开还会显示 */ }
+  }
+
+  function fillAlerts() {
+    if (!alertDlg) return;
+    alertDlg.innerHTML = `<div class="sc-dh sc-pot-head">
+        <div><b>突然下架</b><span>${alertRows.length} 个 · 前几天一直在榜，商店里已经查不到</span></div>
+        <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
+      </div>
+      <div class="sc-dbody"><ul class="sc-pot-rows">${alertRows.map((r) => `<li><a class="sc-pot-row sc-alert-row" href="${esc(r.url)}" target="_blank" rel="noopener">
+          <img src="${esc(r.icon)}" alt="" />
+          <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre || '')}</small>
+          <em>近 30 天在榜 ${r.days_on} 天，${esc((r.last_seen || '').slice(5))} 还在${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}</em></span>
+          <span class="sc-pot-rank"><b>已下架</b><small>打开商店页</small></span>
+        </a></li>`).join('')}</ul></div>`;
+  }
+
+  function openAlerts() {
+    if (!alertDlg || !alertRows.length) return;
+    fillAlerts();
+    document.documentElement.classList.add('dlg-lock');
+    if (!alertDlg.open) alertDlg.showModal();
+  }
+
   function renderRemoved() {
-    const box = document.getElementById('scOff');
-    const rows = ((D && D.removed) || []).filter((r) => !developerBlocked(r.developer));
-    if (!box) return;
-    if (!rows.length || isGp()) { box.hidden = true; box.innerHTML = ''; return; }
-    box.hidden = false;
-    box.innerHTML = `<div class="sc-top-h"><b>突然下架</b><span>${rows.length} 个</span><em>前几天一直在榜，今天美国商店已经查不到</em></div>
-      <div class="sc-off-list">${rows.map((r) => `<a class="sc-off-card" href="${esc(r.url)}" target="_blank" rel="noopener">
-        <img src="${esc(r.icon)}" alt="" />
-        <span><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre || '')}</small>
-        <em>近 30 天在榜 ${r.days_on} 天，${(r.last_seen || '').slice(5)} 还在${esc(r.last_chart || '榜')} #${r.last_rank}</em></span>
-      </a>`).join('')}</div>`;
+    const btn = document.getElementById('scAlertOpen');
+    alertRows = alertInboxRows();
+    if (!btn) return;
+    btn.hidden = !alertRows.length;
+    const n = btn.querySelector('b');
+    if (n) n.innerHTML = `${alertRows.length}<small>个</small>`;
+    if (alertDlg?.open) fillAlerts();
   }
 
   function render() {
@@ -949,6 +996,7 @@
     }
     if (!D) return;
     if (e.target.closest('#scPotOpen')) { openPotential(); return; }
+    if (e.target.closest('#scAlertOpen')) { openAlerts(); return; }
     const ft = e.target.closest('#scFilterToggle');
     if (ft) {
       const open = root.classList.toggle('sc-filters-open');
@@ -1087,5 +1135,17 @@
       if (card) openDetail(card.dataset.open);
     });
     potDlg.addEventListener('close', releaseLock);
+  }
+  if (alertDlg) {
+    alertDlg.addEventListener('click', (e) => {
+      const b = alertDlg.getBoundingClientRect();
+      const outside = e.target === alertDlg && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom);
+      if (outside || e.target.closest('[data-close]')) alertDlg.close();
+    });
+    alertDlg.addEventListener('close', () => {
+      if (alertRows.length) markAlertsRead(alertRows);
+      releaseLock();
+      renderRemoved();
+    });
   }
 })();

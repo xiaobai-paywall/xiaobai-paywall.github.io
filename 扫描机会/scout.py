@@ -149,6 +149,11 @@ def open_db():
             cat_rank INTEGER, overall_rank INTEGER,
             PRIMARY KEY (date, country, chart, genre_id, app_id)
         );
+        CREATE TABLE IF NOT EXISTS delisted (
+            app_id TEXT PRIMARY KEY, name TEXT, developer TEXT, genre TEXT,
+            url TEXT, icon TEXT, last_seen TEXT, days_on INTEGER,
+            last_chart TEXT, last_rank INTEGER, found_on TEXT
+        );
         """
     )
     # 旧库没有原文描述。归类要用它打分，缺了就补一列
@@ -1882,10 +1887,29 @@ def published_filter(cfg, today):
     return filt
 
 
+def _delisted_row(row):
+    return {
+        "app_id": row["app_id"],
+        "name": row["name"],
+        "developer": row["developer"],
+        "genre": row["genre"],
+        "url": row["url"],
+        "icon": row["icon"],
+        "last_seen": row["last_seen"],
+        "days_on": row["days_on"],
+        "last_chart": row["last_chart"],
+        "last_rank": row["last_rank"],
+    }
+
+
 def removed_apps(conn, cfg, today):
-    """一直在榜、最近还在、今天商店里已经查不到的产品。只是掉出榜单、应用还在的不算下架。"""
+    """一直在榜、最近还在、今天商店里已经查不到的产品。只是掉出榜单、应用还在的不算下架。
+
+    新发现的才进飞书。页面上的名单会留下，直到商店里又能查到；没点开就一直显示。
+    返回 (页面上要显示的全部, 这次新发现的)。
+    """
     if STORE != "ios":
-        return []
+        return [], []
     country = cfg["country"]
     genres = cfg["genres"]
     excluded = set((cfg.get("filter") or {}).get("exclude_developers") or [])
@@ -1899,52 +1923,73 @@ def removed_apps(conn, cfg, today):
             (today, country),
         )
     }
+    for app_id in on_today:
+        conn.execute("DELETE FROM delisted WHERE app_id=?", (app_id,))
+
     rows = conn.execute(
         "SELECT app_id, COUNT(DISTINCT date) AS days_on, MAX(date) AS last_seen "
         "FROM ranks WHERE country=? AND genre_id!=? AND date>=? AND date<? "
         "GROUP BY app_id HAVING COUNT(DISTINCT date)>=5 AND MAX(date)>=?",
         (country, OVERALL, since, today, recent),
     ).fetchall()
+    known = {r["app_id"] for r in conn.execute("SELECT app_id FROM delisted")}
     picked = []
     for r in rows:
-        if r["app_id"] in on_today:
+        if r["app_id"] in on_today or r["app_id"] in known:
             continue
         app = conn.execute("SELECT * FROM apps WHERE app_id=?", (r["app_id"],)).fetchone()
         if not app or developer_blocked(app["developer"], excluded):
             continue
         picked.append((r, app))
-    if not picked:
-        return []
-    try:
-        found = lookup_apps(country, [r["app_id"] for r, _ in picked])
-    except Exception as exc:
-        log(f"下架检查失败，这次不通知: {exc}")
-        return []
-    gone = []
-    for r, app in picked:
-        if r["app_id"] in found:
-            continue
-        last = conn.execute(
-            "SELECT chart, rank, genre_id FROM ranks WHERE country=? AND app_id=? AND date=? AND genre_id!=? "
-            "ORDER BY rank LIMIT 1",
-            (country, r["app_id"], r["last_seen"], OVERALL),
-        ).fetchone()
-        gone.append({
-            "app_id": r["app_id"],
-            "name": app["name"],
-            "developer": app["developer"],
-            "genre": genres.get(last["genre_id"], app["genre"]) if last else app["genre"],
-            "url": app["url"],
-            "icon": app["icon"],
-            "last_seen": r["last_seen"],
-            "days_on": r["days_on"],
-            "last_chart": {"free": "免费榜", "grossing": "畅销榜"}.get(last["chart"] if last else "", ""),
-            "last_rank": last["rank"] if last else None,
-        })
-    gone.sort(key=lambda x: (-x["days_on"], x["last_rank"] or 999))
-    if gone:
-        log("突然下架 " + "、".join(a["name"] for a in gone))
-    return gone
+    stored_ids = [r["app_id"] for r in conn.execute("SELECT app_id FROM delisted")]
+    check_ids = stored_ids + [r["app_id"] for r, _ in picked]
+    found = None
+    if check_ids:
+        try:
+            found = lookup_apps(country, check_ids)
+        except Exception as exc:
+            log(f"下架检查失败，这次不通知，已记录的继续显示: {exc}")
+    fresh = []
+    if found is not None:
+        for app_id in stored_ids:
+            if app_id in found:
+                conn.execute("DELETE FROM delisted WHERE app_id=?", (app_id,))
+        for r, app in picked:
+            if r["app_id"] in found:
+                continue
+            last = conn.execute(
+                "SELECT chart, rank, genre_id FROM ranks WHERE country=? AND app_id=? AND date=? AND genre_id!=? "
+                "ORDER BY rank LIMIT 1",
+                (country, r["app_id"], r["last_seen"], OVERALL),
+            ).fetchone()
+            item = {
+                "app_id": r["app_id"],
+                "name": app["name"],
+                "developer": app["developer"],
+                "genre": genres.get(last["genre_id"], app["genre"]) if last else app["genre"],
+                "url": app["url"],
+                "icon": app["icon"],
+                "last_seen": r["last_seen"],
+                "days_on": r["days_on"],
+                "last_chart": {"free": "免费榜", "grossing": "畅销榜"}.get(last["chart"] if last else "", ""),
+                "last_rank": last["rank"] if last else None,
+                "found_on": today,
+            }
+            conn.execute(
+                "INSERT OR REPLACE INTO delisted (app_id, name, developer, genre, url, icon, last_seen, days_on, last_chart, last_rank, found_on) "
+                "VALUES (:app_id, :name, :developer, :genre, :url, :icon, :last_seen, :days_on, :last_chart, :last_rank, :found_on)",
+                item,
+            )
+            fresh.append(item)
+        conn.commit()
+    page = [
+        _delisted_row(r)
+        for r in conn.execute("SELECT * FROM delisted ORDER BY days_on DESC, last_rank")
+        if not developer_blocked(r["developer"], excluded)
+    ]
+    if fresh:
+        log("突然下架 " + "、".join(a["name"] for a in fresh))
+    return page, fresh
 
 
 def write_latest(conn, results, model, cfg, today, removed=None):
@@ -2150,7 +2195,9 @@ def main():
         today = latest
 
     results, model = analyze(conn, cfg, today)
-    removed = removed_apps(conn, cfg, today) if STORE == "ios" and not args.no_fetch else []
+    removed, removed_new = ([], [])
+    if STORE == "ios" and not args.no_fetch:
+        removed, removed_new = removed_apps(conn, cfg, today)
     have_body = {
         row["app_id"]
         for row in conn.execute(
@@ -2185,7 +2232,7 @@ def main():
     if not args.no_fetch:
         publish(cfg, today, len(results))
     if not args.no_notify:
-        notify_feishu(results, cfg, today, removed)
+        notify_feishu(results, cfg, today, removed_new)
 
 
 if __name__ == "__main__":
