@@ -4,6 +4,8 @@
 扫描机会/数据/calib/
 # 扫描结果存在 Release「scan-data」里，部署网站时取用，不进 Git
 扫描机会/数据/latest*.js
+# 提示词备份只在本机覆盖写同一个 data.js，不进 Git，删除和修改不会在历史里留旧副本
+提示词/数据/
 扫描机会/config.local.toml
 __pycache__/
 node_modules/
