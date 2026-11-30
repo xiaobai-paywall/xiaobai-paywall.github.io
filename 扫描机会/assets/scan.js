@@ -310,6 +310,7 @@
       </div>
       <div class="sc-tbl-meta" id="scMeta"></div>
       <div class="sc-wrap"><table class="sc-tbl">
+        <colgroup id="scCols"></colgroup>
         <thead><tr id="scHead"></tr></thead>
         <tbody id="scBody"></tbody>
       </table></div>
@@ -520,16 +521,23 @@
   // [表头, 排序字段, class, 提示]
   function cols() {
     if (view === 'abroad') {
-      return [['应用'], ['分类', '', 'l'], ['上线', 'age'], [scopeDl(), 'est_downloads', '', `美国等 ${countryN()} 个国家的估算日下载合计，不是全世界`],
-        ['最好畅销榜', 'grossing_rank'], ['最贵内购', 'max_price'], ['得分', 'score']];
+      return [['应用', '', '', '', '24%'], ['分类', '', 'l', '', '14%'], ['上线', 'age', '', '', '10%'],
+        ['多国日下载', 'est_downloads', '', `美国等 ${countryN()} 个国家的估算日下载合计，不是全世界`, '16%'],
+        ['最好畅销榜', 'grossing_rank', '', '', '16%'], ['最贵内购', 'max_price', '', '', '13%'], ['得分', 'score', '', '', '7%']];
     }
     if (isCountry()) {
-      return [['应用'], ['分类', '', 'l'], ['上线', 'age'], [`${cname(view)}畅销 / 免费`, 'grossing_rank'], [`${cname(view)}估算日下载`, 'est_downloads'],
-        ['最贵内购', 'max_price'], ['得分', 'score']];
+      return [['应用', '', '', '', '24%'], ['分类', '', 'l', '', '14%'], ['上线', 'age', '', '', '10%'],
+        [`${cname(view)}畅销 / 免费`, 'grossing_rank', '', '', '16%'], [`${cname(view)}日下载`, 'est_downloads', '', '', '14%'],
+        ['最贵内购', 'max_price', '', '', '14%'], ['得分', 'score', '', '', '8%']];
     }
-    return [['应用'], ['分类', '', 'l'], ['上线', 'age'], ['畅销 / 免费', 'grossing_rank'], [hasGlobal() ? scopeDl() : dlName(), 'est_downloads', '', hasGlobal() ? `美国等 ${countryN()} 个国家的估算日下载合计，不是全世界；鼠标放到小字上看各国明细` : ''],
-      ['变现效率', 'eff', '', '圆点是它在本分类的名次位置：最左是第 1 名，越靠左越好'], ['最贵内购', 'max_price'],
-      ...(enoughHistory() ? [['7 日', 'delta_7'], ['30 日走势']] : []), ['得分', 'score']];
+    const dlHead = hasGlobal() ? '多国日下载' : dlName();
+    const dlTip = hasGlobal() ? `美国等 ${countryN()} 个国家的估算日下载合计，不是全世界；鼠标放到小字上看各国明细` : '';
+    const hist = enoughHistory();
+    return [['应用', '', '', '', hist ? '20%' : '22%'], ['分类', '', 'l', '', hist ? '11%' : '13%'], ['上线', 'age', '', '', hist ? '7%' : '8%'],
+      ['畅销 / 免费', 'grossing_rank', '', '', hist ? '8%' : '10%'], [dlHead, 'est_downloads', '', dlTip, hist ? '13%' : '15%'],
+      ['变现效率', 'eff', '', '圆点是它在本分类的名次位置：最左是第 1 名，越靠左越好', hist ? '10%' : '12%'],
+      ['最贵内购', 'max_price', '', '', '12%'],
+      ...(hist ? [['7 日', 'delta_7', '', '', '5%'], ['走势', '', '', '近 30 日分类畅销榜名次', '6%']] : []), ['得分', 'score', '', '', '8%']];
   }
 
   function abroadRow(r) {
@@ -565,6 +573,7 @@
     const rows = filtered();
     const body = document.getElementById('scBody');
     const cs = cols();
+    document.getElementById('scCols').innerHTML = cs.map((c) => `<col style="width:${c[4] || 'auto'}">`).join('');
     document.getElementById('scHead').innerHTML = cs.map(([t, k, c, tip]) => {
       const on = k && k === ui.sort;
       return `<th${c ? ` class="${c}"` : ''}${k ? ` data-sort="${k}"` : ''}${tip ? ` title="${esc(tip)}"` : ''}${on ? ` aria-sort="${ui.asc ? 'ascending' : 'descending'}"` : ''}>${k
