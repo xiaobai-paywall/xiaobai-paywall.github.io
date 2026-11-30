@@ -76,7 +76,7 @@
   const staleHeld = (r) => heldWatch(r) && !hasLatestRank(r);
   const promisingHeld = (r) => heldWatch(r) && hasLatestRank(r);
   // 和 scout.py 的 developer_blocked 同一份。著名大厂不进主列表、海外榜和下架通知。
-  const BIG_FAMILIES = ['tiktok', 'bytedance', 'meta platforms', 'facebook', 'instagram', 'whatsapp', 'google', 'youtube', 'microsoft', 'github', 'adobe', 'openai', 'anthropic', 'bending spoons', 'lemon inc', 'amazon', 'netflix', 'spotify', 'samsung', 'nintendo', 'tencent', 'alibaba', 'alipay', 'baidu', 'huawei', 'xiaomi', 'netease', 'kuaishou', 'kling ai', 'meituan', 'pinduoduo', 'pinterest', 'linkedin', 'discord', 'salesforce', 'paypal', 'shopify', 'dropbox', 'nvidia', 'warner', 'hbo', 'nbcuniversal', 'peacock tv', 'fox digital', 'disney', 'meitu', 'snow corporation', 'webtoon entertainment', 'match group', 'univision', 'sonos'];
+  const BIG_FAMILIES = ['tiktok', 'bytedance', 'meta platforms', 'facebook', 'instagram', 'whatsapp', 'google', 'youtube', 'microsoft', 'github', 'adobe', 'openai', 'anthropic', 'bending spoons', 'lemon inc', 'amazon', 'netflix', 'spotify', 'samsung', 'nintendo', 'tencent', 'alibaba', 'alipay', 'baidu', 'huawei', 'xiaomi', 'netease', 'kuaishou', 'kling ai', 'meituan', 'pinduoduo', 'pinterest', 'linkedin', 'discord', 'salesforce', 'paypal', 'shopify', 'dropbox', 'nvidia', 'warner', 'hbo', 'nbcuniversal', 'peacock tv', 'fox digital', 'disney', 'meitu', 'snow corporation', 'webtoon entertainment', 'match group', 'univision', 'sonos', 'moonshot', '月之暗面'];
   const BIG_WORDS = ['apple', 'sony', 'uber', 'ibm', 'nba'];
   const developerBlocked = (name) => {
     const n = String(name || '').toLowerCase().replace(/\s+/g, ' ').trim();
