@@ -487,7 +487,7 @@
     const kpi = (label, val, unit, tip, key) =>
       `<div class="sc-kpi${key ? ' key' : ''}" title="${esc(tip)}"><span>${label}</span><b>${val}${unit ? `<small>${unit}</small>` : ''}</b></div>`;
     const go = (id, cls, label, tip) =>
-      `<button type="button" class="sc-kpi sc-kpi-go ${cls}" id="${id}" hidden aria-haspopup="dialog" title="${esc(tip)}"><span>${label}</span><b>0<small>个</small></b></button>`;
+      `<button type="button" class="sc-kpi sc-kpi-go ${cls}" id="${id}" aria-haspopup="dialog" title="${esc(tip)}"><span>${label}</span><b>0<small>个</small></b></button>`;
     document.getElementById('scKpis').innerHTML = [
       kpi('今日候选', all.length, '个', `共扫描 ${D.scanned_apps.toLocaleString()} 个应用`, true),
       kpi(`${hasGlobal() ? `${countryN()} 国日下载` : '日下载'} ≥ 3000`, all.filter((r) => gdl(r) >= 3000).length, '个', hasGlobal() ? `${scopeDl()} ≥ 3000 的候选，只统计这 ${countryN()} 个国家` : `${dlName()} ≥ 3000 的候选`),
@@ -609,7 +609,7 @@
     const rows = !D || isGp() ? [] : candidates().filter(promisingHeld);
     potRows = rows.slice().sort((a, b) => potToday(a).best - potToday(b).best);
     if (!btn) return;
-    btn.hidden = !potRows.length;
+    btn.hidden = isGp();
     const n = btn.querySelector('b');
     if (n) n.innerHTML = `${potRows.length}<small>个</small>`;
     if (potDlg?.open) fillPotential();
@@ -621,7 +621,7 @@
         <div><b>有潜力的新单品</b><span>${potRows.length} 个 · 今天还在其中一个榜上，另一个榜先空着</span></div>
         <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
       </div>
-      <div class="sc-dbody"><ul class="sc-pot-rows">${potRows.map((r) => {
+      <div class="sc-dbody">${potRows.length ? `<ul class="sc-pot-rows">${potRows.map((r) => {
         const t = potToday(r);
         const w = r.watch;
         return `<li><button type="button" class="sc-pot-row" data-open="${r.app_id}">
@@ -630,11 +630,11 @@
           <em>近 30 天免费榜 ${w.free_days} 天、畅销榜 ${w.gross_days} 天</em></span>
           <span class="sc-pot-rank"><b>今天在${esc(t.on)}</b><small>${esc(t.miss)}</small></span>
         </button></li>`;
-      }).join('')}</ul></div>`;
+      }).join('')}</ul>` : `<p class="sc-pot-empty">今天没有这类新品</p>`}</div>`;
   }
 
   function openPotential() {
-    if (!potDlg || !potRows.length) return;
+    if (!potDlg) return;
     fillPotential();
     document.documentElement.classList.add('dlg-lock');
     if (!potDlg.open) potDlg.showModal();
@@ -734,16 +734,16 @@
         <div><b>突然下架</b><span>${alertRows.length} 个 · 前几天一直在榜，商店里已经查不到</span></div>
         <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
       </div>
-      <div class="sc-dbody"><ul class="sc-pot-rows">${alertRows.map((r) => `<li><a class="sc-pot-row sc-alert-row" href="${esc(r.url)}" target="_blank" rel="noopener">
+      <div class="sc-dbody">${alertRows.length ? `<ul class="sc-pot-rows">${alertRows.map((r) => `<li><a class="sc-pot-row sc-alert-row" href="${esc(r.url)}" target="_blank" rel="noopener">
           <img src="${esc(r.icon)}" alt="" />
           <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre || '')}</small>
           <em>近 30 天在榜 ${r.days_on} 天，${esc((r.last_seen || '').slice(5))} 还在${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}</em></span>
           <span class="sc-pot-rank"><b>已下架</b><small>打开商店页</small></span>
-        </a></li>`).join('')}</ul></div>`;
+        </a></li>`).join('')}</ul>` : `<p class="sc-pot-empty">没有未读的下架</p>`}</div>`;
   }
 
   function openAlerts() {
-    if (!alertDlg || !alertRows.length) return;
+    if (!alertDlg) return;
     fillAlerts();
     document.documentElement.classList.add('dlg-lock');
     if (!alertDlg.open) alertDlg.showModal();
@@ -753,7 +753,7 @@
     const btn = document.getElementById('scAlertOpen');
     alertRows = alertInboxRows();
     if (!btn) return;
-    btn.hidden = !alertRows.length;
+    btn.hidden = isGp();
     const n = btn.querySelector('b');
     if (n) n.innerHTML = `${alertRows.length}<small>个</small>`;
     if (alertDlg?.open) fillAlerts();

@@ -111,7 +111,8 @@
 }
 .sc-kpi { flex: 1 1 0; padding: var(--sp-3) var(--sp-4); min-width: 0; cursor: help; background: transparent; border: 0; color: inherit; font: inherit; text-align: left; }
 .sc-kpis > * + * { border-left: 1px solid var(--line-faint); }
-.sc-kpi-go { flex: 0 1 168px; cursor: pointer; }
+.sc-kpi-go { flex: 0 0 168px; min-width: 148px; cursor: pointer; }
+.sc-pot-empty { margin: 8px 0 16px; color: var(--text-3); font-size: var(--fs-3); }
 .sc-kpi-go:hover { background: rgba(255,255,255,.04); }
 .sc-kpi-pot b { color: #6ee7b7; }
 .sc-kpi-alert b { color: #fca5a5; }
