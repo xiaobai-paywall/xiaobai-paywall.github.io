@@ -465,7 +465,7 @@ function renderSidebar() {
       <div class="filter-body">
         ${tagsOf(g.id).map((t) => chipHtml(t, { on: state.tagFilter.has(t.id), count: counts[t.id] || 0, attrs: `data-filter-tag="${t.id}"` })).join('') || '<span class="muted" style="font-size:12px">暂无标签</span>'}
       </div>
-    </section>`).join('') : '<p class="muted" style="font-size:12px;line-height:1.6;margin:4px 0">还没有标签。上传图片后输入新标签，就会自动创建；也可以到「管理标签」先建分组。</p>';
+    </section>`).join('') : '<p class="muted">还没有标签。上传后输入新标签就会自动创建。</p>';
 
   const active = [
     ...[...state.tagFilter].map(tagById).filter(Boolean).map((t) => chipHtml(t, { on: true, removable: true, attrs: `data-filter-tag="${t.id}"` })),
@@ -481,9 +481,7 @@ function renderGrid() {
   empty.hidden = db.items.length > 0;
   if (!db.items.length) {
     empty.innerHTML = `<div class="big">还没有素材</div>
-      <div class="hint">点下面的按钮选择文件，或者把图片直接拖进页面，也可以 ⌘V 粘贴截图</div>
-      <button class="pill-btn primary" data-action="upload">上传图片</button>
-      ${fsSupported ? '<button class="pill-btn" data-action="inbox">从「待整理」导入</button>' : ''}`;
+      <div class="hint">用底部的按钮选择文件，或者把图片直接拖进页面，也可以 ⌘V 粘贴截图</div>`;
   }
   if (db.items.length && !items.length) {
     $('#grid').innerHTML = `<div class="empty"><div class="big">没有符合筛选条件的图片</div>
@@ -973,12 +971,7 @@ document.querySelector('.sidebar').addEventListener('click', (e) => {
   const toggle = e.target.closest('[data-toggle]');
   if (toggle) { toggle.classList.toggle('open'); return; }
   const groupTitle = e.target.closest('[data-group]');
-  if (groupTitle) {
-    const id = groupTitle.dataset.group;
-    state.closedGroups.has(id) ? state.closedGroups.delete(id) : state.closedGroups.add(id);
-    groupTitle.classList.toggle('open');
-    return;
-  }
+  if (groupTitle) return;
   const tagBtn = e.target.closest('[data-filter-tag]');
   if (tagBtn) {
     const id = tagBtn.dataset.filterTag;
