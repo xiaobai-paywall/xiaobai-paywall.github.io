@@ -118,7 +118,8 @@ jobs:
   # 扫描数据在 Release 里，部署网站时取用。扫描被跳过时，只要网页还是旧数据就仍然部署。
   deploy:
     needs: scan
-    if: ${{ !cancelled() && needs.scan.outputs.deploy == '1' }}
+    # 扫描失败时不要部署。失败的任务仍会带着当时的旧代码把网站盖掉。
+    if: ${{ needs.scan.result == 'success' && needs.scan.outputs.deploy == '1' }}
     permissions:
       contents: read
       pages: write

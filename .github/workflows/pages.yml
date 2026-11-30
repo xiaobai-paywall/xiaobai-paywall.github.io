@@ -27,7 +27,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      # 固定用 main。扫描如果是在更早的提交上排队跑完的，不能把网站代码退回去。
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: 取最新扫描数据
         run: |
