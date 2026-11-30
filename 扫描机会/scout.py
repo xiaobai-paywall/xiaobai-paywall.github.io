@@ -166,6 +166,7 @@ def us_list_limit(cfg, chart, genre_id=None):
     if STORE != "ios":
         return CHART_LIMIT
     depths = (cfg.get("filter") or {}).get("genre_depth") or {}
+    depths = {str(k): v for k, v in depths.items() if str(k).isdigit()}
     if genre_id and str(genre_id) in depths:
         return max(1, min(int(depths[str(genre_id)]), 200))
     key = "us_free_limit" if chart == "free" else "us_grossing_limit"
