@@ -4,9 +4,11 @@
 扫描机会/数据/calib/
 # 扫描结果存在 Release「scan-data」里，部署网站时取用，不进 Git
 扫描机会/数据/latest*.js
-# 提示词不进提交历史。同步脚本把 data.js 覆盖上传到 Release「scan-data」，
-# 部署网站时取这一份。更新和删除都是盖掉同一个文件，不留旧副本。
+# 提示词和素材图都不进提交历史。同步脚本覆盖上传到 Release「scan-data」，
+# 部署网站时取最新一份。删掉的提示词和图片不在新文件里，历史里也不留旧副本。
 提示词/数据/
+订阅页图库/素材/*
+!订阅页图库/素材/.gitkeep
 扫描机会/config.local.toml
 __pycache__/
 node_modules/

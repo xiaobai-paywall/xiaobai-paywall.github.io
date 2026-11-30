@@ -75,7 +75,7 @@ secret = ""   # 机器人开启签名校验时填写
 
 - 扫描数据不进 Git，Release 里的数据文件和数据库每天覆盖，数据库只保留最近 30 天（两个合计约 30MB 封顶）。
 - 网站部署包只保留 1 天，Actions 运行日志只保留 7 天（仓库 Settings → Actions → General 里的 Artifact and log retention），到期 GitHub 自动删除。
-- 仓库大小只随代码和「收集素材」上传的截图增长；`同步到GitHub.command` 每次会显示仓库大小。
+- 素材图和提示词也不进 Git。同步时各盖掉 Release 里的同一个文件，删掉的图和提示词不会留在仓库历史里。仓库大小只随代码增长。
 
 **数据说明**：排名和内购价格来自 App Store 公开榜单和页面，是真实数据；苹果不公开下载量和收入，候选产品请到 AppMagic、七麦核对。
 
@@ -128,21 +128,12 @@ secret = ""   # 机器人开启签名校验时填写
 
 注意：仓库和网页都是公开的，推送上去的截图和标签任何人都能看到。
 
-1. 先在图库里点「备份到素材文件夹」，图片才会写进 `素材/`，Git 才能看到。
-2. 双击 `同步到GitHub.command`，自动提交并推送，约 1 分钟后网页更新。也可以在 Cursor 里说「提交并推送图库」。
+1. 先在图库里点「备份到素材文件夹」，图片才会写进 `素材/`。提示词同样先点「备份到提示词文件夹」。
+2. 双击 `同步到GitHub.command`。素材打成一个压缩包、提示词写成一个文件，都覆盖上传到 Release「scan-data」，然后重新部署。约 1 分钟后网页更新。删掉的图片和提示词不在新文件里，GitHub 上也不保留旧副本。
 
-网页版（xiaobai-paywall.github.io）没有服务器，在网页上传的图只存在那个浏览器里；要出现在网页上，必须在本地上传后同步。
+网页版（xiaobai-paywall.github.io）没有服务器，在网页上传的图只存在那个浏览器里；要出现在网页上，必须在本地备份后同步。网页和 Release 都是公开的，同步上去的截图任何人都能看到。
 
-**仓库瘦身**：Git 会保留已删除图片的历史，仓库只增不减。觉得仓库太大（比如超过 500MB）时，在 Cursor 里说「给仓库瘦身」，或者执行下面的命令，把历史压成一个提交并覆盖推送，已删除的图会被彻底清掉：
-
-```bash
-cd ~/Documents/cursor/商业变现
-git checkout --orphan slim && git add -A && git commit -m "瘦身：保留当前素材" \
-  && git branch -D main && git branch -m main && git push -f origin main \
-  && git gc --prune=now
-```
-
-换电脑：`gh repo clone xiaobai-paywall/xiaobai-paywall.github.io 商业变现`，双击 `订阅页图库.html` 就能看到全部方案；之后想继续同步，再点一次「备份到素材文件夹」选择 `订阅页图库/素材`。
+换电脑：`gh repo clone xiaobai-paywall/xiaobai-paywall.github.io 商业变现`，再把本机的 `订阅页图库/素材` 文件夹拷过来，点一次「备份到素材文件夹」接上。网页上的图在部署时从 Release 解开，不在 Git 历史里。
 
 ## 让 AI 帮忙
 
