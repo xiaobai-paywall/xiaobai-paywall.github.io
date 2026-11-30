@@ -1385,8 +1385,10 @@ def analyze(conn, cfg, today):
     f = cfg["filter"]
     floor = release_floor(cfg, today)
     span = max(age_span(cfg, today), 1)
-    fresh_days = int(f.get("fresh_repeat_days") or 180)
-    repeat_min = int(f.get("fresh_repeat_min") or 3)
+    # 常上榜只用于 iOS。GP 保持原来的规则：今天不在两个榜上就不留。
+    sticky = STORE == "ios"
+    fresh_days = int(f.get("fresh_repeat_days") or 180) if sticky else -1
+    repeat_min = int(f.get("fresh_repeat_min") or 3) if sticky else 10**9
     genres = cfg["genres"]
     excluded = set(f.get("exclude_developers", []))
     today_d = dt.date.fromisoformat(today)
@@ -1748,6 +1750,23 @@ def fmt_delta(d):
     return "0"
 
 
+def published_filter(cfg, today):
+    """页面上展示的筛选条件。只有 iOS 配了固定日期才写 min_release_date，GP 继续用天数。"""
+    filt = {k: v for k, v in cfg["filter"].items() if k != "exclude_developers"}
+    explicit = str(filt.get("min_release_date") or "")[:10]
+    if len(explicit) == 10:
+        filt["min_release_date"] = explicit
+        filt["max_age_days"] = age_span(cfg, today)
+    else:
+        filt.pop("min_release_date", None)
+    if STORE != "ios":
+        filt.pop("fresh_repeat_days", None)
+        filt.pop("fresh_repeat_min", None)
+        filt.pop("us_free_limit", None)
+        filt.pop("us_grossing_limit", None)
+    return filt
+
+
 def write_latest(conn, results, model, cfg, today):
     overseas_items = model.get("overseas", [])
     by_country, app_info = model.get("by_country", {}), model.get("app_info", {})
@@ -1770,11 +1789,7 @@ def write_latest(conn, results, model, cfg, today):
         "grossing_limit": grossing_limit(cfg),
         "country": cfg["country"],
         "genres": cfg["genres"],
-        "filter": {
-            **{k: v for k, v in cfg["filter"].items() if k != "exclude_developers"},
-            "min_release_date": release_floor(cfg, today),
-            "max_age_days": age_span(cfg, today),
-        },
+        "filter": published_filter(cfg, today),
         "scanned_apps": scanned,
         "history_days": days,
         "model": model,
@@ -1915,6 +1930,12 @@ def main():
         gp = cfg.get("gp", {})
         cfg["genres"] = gp["genres"]
         cfg["filter"] = {**cfg["filter"], **gp.get("filter", {})}
+        # 不继承 iOS 的固定上线日期和常上榜
+        cfg["filter"].pop("min_release_date", None)
+        cfg["filter"].pop("fresh_repeat_days", None)
+        cfg["filter"].pop("fresh_repeat_min", None)
+        cfg["filter"].pop("us_free_limit", None)
+        cfg["filter"].pop("us_grossing_limit", None)
     cfg["genres"] = {str(k): v for k, v in cfg["genres"].items()}
 
     today = dt.datetime.now(BJT).date().isoformat()

@@ -301,7 +301,7 @@
         <tbody id="scBody"></tbody>
       </table></div>
       <details class="sc-note"><summary>数据怎么算：筛选规则、变现效率、下载估算</summary><p>
-        <b>筛选规则</b>：${D.filter.min_release_date ? `上线不早于 ${D.filter.min_release_date}` : `上线 ≤ ${D.filter.max_age_days} 天`}；上架 ${D.filter.fresh_repeat_days || 180} 天内、近 30 天免费榜和畅销榜各自至少上过 ${D.filter.fresh_repeat_min || 3} 天的新品标「常上榜」，今天掉出一个榜也先留着；<b>有下载量</b>：进本分类免费榜前 ${freeLimit()}，且${dlName()} ≥ ${D.filter.min_daily_downloads.toLocaleString()}；
+        <b>筛选规则</b>：${D.filter.min_release_date ? `上线不早于 ${D.filter.min_release_date}` : `上线 ≤ ${D.filter.max_age_days} 天`}；${D.filter.fresh_repeat_days ? `上架 ${D.filter.fresh_repeat_days} 天内、近 30 天免费榜和畅销榜各自至少上过 ${D.filter.fresh_repeat_min || 3} 天的新品标「常上榜」，今天掉出一个榜也先留着；` : ''}<b>有下载量</b>：进本分类免费榜前 ${freeLimit()}，且${dlName()} ≥ ${D.filter.min_daily_downloads.toLocaleString()}；
         <b>有付费</b>：进本分类畅销榜前 ${grossLimit()}，并且有价格大于 0 的内购。付费强弱看畅销榜，不卡最贵档位。${isGp()
           ? 'Google Play 只公开内购单项的最低价和最高价，看不到逐项价格和订阅周期。'
           : '苹果没有公开内购列表的排序依据，所以不判断哪个内购“最热”，只看最高价和最低价。'}<br />
