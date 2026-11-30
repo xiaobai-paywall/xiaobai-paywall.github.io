@@ -299,6 +299,7 @@
     }
     root.innerHTML = head + `
       <div class="sc-kpis" id="scKpis"></div>
+      <section class="sc-off" id="scOff" hidden></section>
       <section class="sc-top" id="scTop"></section>
       <section class="sc-themes" id="scThemes"></section>
       <div class="sc-toolbar">
@@ -659,7 +660,22 @@
     }).join('');
   }
 
+  function renderRemoved() {
+    const box = document.getElementById('scOff');
+    const rows = (D && D.removed) || [];
+    if (!box) return;
+    if (!rows.length || isGp()) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = `<div class="sc-top-h"><b>突然下架</b><span>${rows.length} 个</span><em>前几天一直在榜，今天美国商店已经查不到</em></div>
+      <div class="sc-off-list">${rows.map((r) => `<a class="sc-off-card" href="${esc(r.url)}" target="_blank" rel="noopener">
+        <img src="${esc(r.icon)}" alt="" />
+        <span><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre || '')}</small>
+        <em>近 30 天在榜 ${r.days_on} 天，${(r.last_seen || '').slice(5)} 还在${esc(r.last_chart || '榜')} #${r.last_rank}</em></span>
+      </a>`).join('')}</div>`;
+  }
+
   function render() {
+    renderRemoved();
     renderThemes();
     renderFilters();
     renderRows();

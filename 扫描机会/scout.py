@@ -1877,7 +1877,72 @@ def published_filter(cfg, today):
     return filt
 
 
-def write_latest(conn, results, model, cfg, today):
+def removed_apps(conn, cfg, today):
+    """一直在榜、最近还在、今天商店里已经查不到的产品。只是掉出榜单、应用还在的不算下架。"""
+    if STORE != "ios":
+        return []
+    country = cfg["country"]
+    genres = cfg["genres"]
+    excluded = set((cfg.get("filter") or {}).get("exclude_developers") or [])
+    today_d = dt.date.fromisoformat(today)
+    since = (today_d - dt.timedelta(days=HISTORY_DAYS)).isoformat()
+    recent = (today_d - dt.timedelta(days=2)).isoformat()
+    on_today = {
+        r["app_id"]
+        for r in conn.execute(
+            "SELECT DISTINCT app_id FROM ranks WHERE date=? AND country=?",
+            (today, country),
+        )
+    }
+    rows = conn.execute(
+        "SELECT app_id, COUNT(DISTINCT date) AS days_on, MAX(date) AS last_seen "
+        "FROM ranks WHERE country=? AND genre_id!=? AND date>=? AND date<? "
+        "GROUP BY app_id HAVING COUNT(DISTINCT date)>=5 AND MAX(date)>=?",
+        (country, OVERALL, since, today, recent),
+    ).fetchall()
+    picked = []
+    for r in rows:
+        if r["app_id"] in on_today:
+            continue
+        app = conn.execute("SELECT * FROM apps WHERE app_id=?", (r["app_id"],)).fetchone()
+        if not app or developer_blocked(app["developer"], excluded):
+            continue
+        picked.append((r, app))
+    if not picked:
+        return []
+    try:
+        found = lookup_apps(country, [r["app_id"] for r, _ in picked])
+    except Exception as exc:
+        log(f"下架检查失败，这次不通知: {exc}")
+        return []
+    gone = []
+    for r, app in picked:
+        if r["app_id"] in found:
+            continue
+        last = conn.execute(
+            "SELECT chart, rank, genre_id FROM ranks WHERE country=? AND app_id=? AND date=? AND genre_id!=? "
+            "ORDER BY rank LIMIT 1",
+            (country, r["app_id"], r["last_seen"], OVERALL),
+        ).fetchone()
+        gone.append({
+            "app_id": r["app_id"],
+            "name": app["name"],
+            "developer": app["developer"],
+            "genre": genres.get(last["genre_id"], app["genre"]) if last else app["genre"],
+            "url": app["url"],
+            "icon": app["icon"],
+            "last_seen": r["last_seen"],
+            "days_on": r["days_on"],
+            "last_chart": {"free": "免费榜", "grossing": "畅销榜"}.get(last["chart"] if last else "", ""),
+            "last_rank": last["rank"] if last else None,
+        })
+    gone.sort(key=lambda x: (-x["days_on"], x["last_rank"] or 999))
+    if gone:
+        log("突然下架 " + "、".join(a["name"] for a in gone))
+    return gone
+
+
+def write_latest(conn, results, model, cfg, today, removed=None):
     overseas_items = model.get("overseas", [])
     by_country, app_info = model.get("by_country", {}), model.get("app_info", {})
     scanned = conn.execute(
@@ -1914,6 +1979,7 @@ def write_latest(conn, results, model, cfg, today):
         "top": top,
         "top_rule": top_rule,
         "items": results,
+        "removed": removed or [],
         "overseas": overseas_items,
         "by_country": by_country,
         "app_info": app_info,
@@ -1942,7 +2008,7 @@ def publish(cfg, today, count):
         log(f"发布失败: {exc}")
 
 
-def notify_feishu(results, cfg, today):
+def notify_feishu(results, cfg, today, removed=None):
     fs = cfg.get("feishu", {})
     webhook = os.environ.get("FEISHU_WEBHOOK") or fs.get("webhook")
     secret = os.environ.get("FEISHU_SECRET") or fs.get("secret")
@@ -1951,6 +2017,16 @@ def notify_feishu(results, cfg, today):
         return
 
     lines = []
+    removed = removed or []
+    if removed:
+        shown = removed[:10]
+        extra = len(removed) - len(shown)
+        lines.append("**一直在榜，今天已下架**\n" + "\n".join(
+            f"⚠️ [{a['name']}]({a['url']})　{a['genre']}　"
+            f"近 30 天在榜 {a['days_on']} 天，最近 {(a['last_seen'] or '')[5:]} 还在{a['last_chart']}"
+            + (f" #{a['last_rank']}" if a.get("last_rank") else "")
+            for a in shown
+        ) + (f"\n还有 {extra} 个" if extra else ""))
     by_id = {r["app_id"]: r for r in results}
     top = [by_id[p["app_id"]] for p in pick_top(results, cfg)[0]]
     if top:
@@ -2069,6 +2145,7 @@ def main():
         today = latest
 
     results, model = analyze(conn, cfg, today)
+    removed = removed_apps(conn, cfg, today) if STORE == "ios" and not args.no_fetch else []
     have_body = {
         row["app_id"]
         for row in conn.execute(
@@ -2098,12 +2175,12 @@ def main():
         except Exception as exc:
             log(f"模型对比失败: {exc}")
     log(f"符合条件 {len(results)} 个" + (f"，海外机会 {len(model['overseas'])} 个" if model["overseas"] else ""))
-    write_latest(conn, results, model, cfg, today)
+    write_latest(conn, results, model, cfg, today, removed)
 
     if not args.no_fetch:
         publish(cfg, today, len(results))
     if not args.no_notify:
-        notify_feishu(results, cfg, today)
+        notify_feishu(results, cfg, today, removed)
 
 
 if __name__ == "__main__":

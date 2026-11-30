@@ -38,6 +38,21 @@
 }
 .sc-top-do a:hover { background: rgba(var(--c),.16); }
 
+/* 突然下架：一直在榜，今天商店里查不到了 */
+.sc-off { margin: 0 0 16px; }
+.sc-off-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.sc-off-card {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; text-decoration: none; color: inherit; min-width: 0;
+  border: 1px solid rgba(248,113,113,.4); background: rgba(248,113,113,.08);
+}
+.sc-off-card:hover { border-color: rgba(248,113,113,.75); }
+.sc-off-card img { width: 36px; height: 36px; border-radius: 9px; flex: none; }
+.sc-off-card span { min-width: 0; }
+.sc-off-card b, .sc-off-card small, .sc-off-card em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-off-card b { font-size: 13.5px; font-weight: 700; }
+.sc-off-card small, .sc-off-card em { font-style: normal; font-size: 12px; color: var(--text-3); margin-top: 2px; }
+.sc-off-card em { color: #fca5a5; }
+
 /* 有潜力的新单品：今天还在其中一个榜上，不把旧名次写进主列表 */
 .sc-pot { margin: 0 0 16px; }
 .sc-pot-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
