@@ -1,0 +1,88 @@
+/* 常用提示词 */
+#prompts .pm-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+#prompts .pm-tools .search { flex: 1; max-width: none; }
+.pm-board {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px; align-items: start;
+}
+.pm-col {
+  min-width: 0; padding: 12px; border-radius: 14px;
+  border: 1px solid var(--line-soft); background: var(--surface-1);
+}
+.pm-col-h { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.pm-col-h b { font-size: var(--fs-3); }
+.pm-col-h i {
+  width: 8px; height: 8px; border-radius: 2px; background: rgb(var(--c)); font-style: normal;
+}
+.pm-col-h small { margin-left: auto; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.pm-card {
+  padding: 12px; margin-bottom: 8px; border-radius: 12px; cursor: pointer;
+  border: 1px solid var(--line-soft); background: var(--surface-0);
+}
+.pm-card:last-child { margin-bottom: 0; }
+.pm-card:hover { border-color: rgba(var(--c), .45); }
+.pm-card h3 { margin: 0; font-size: var(--fs-3); font-weight: 700; }
+.pm-card pre {
+  margin: 8px 0 0; white-space: pre-wrap; word-break: break-word;
+  font: inherit; font-size: var(--fs-2); line-height: 1.55; color: var(--text-2);
+  max-height: 4.6em; overflow: hidden;
+}
+.pm-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.pm-tags span, .pm-chip {
+  padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line);
+  font-size: var(--fs-1); color: var(--text-2); background: transparent;
+}
+button.pm-chip { cursor: pointer; font: inherit; }
+button.pm-chip.on { color: #fff; border-color: rgba(167,139,250,.8); background: rgba(167,139,250,.22); }
+.pm-card-actions { display: flex; gap: 6px; margin-top: 10px; }
+.pm-card-actions button {
+  height: 28px; padding: 0 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface-1); color: var(--text-2);
+  font: inherit; font-size: var(--fs-1); font-weight: 600;
+}
+.pm-card-actions button:hover { color: var(--text); border-color: var(--line-strong); }
+.pm-card-actions .danger:hover { color: var(--down); border-color: rgba(248,113,113,.45); }
+.pm-empty { padding: 48px 16px; text-align: center; color: var(--text-2); }
+.pm-empty b { display: block; margin-bottom: 6px; color: var(--text); font-size: var(--fs-4); }
+
+.pm-dock {
+  position: sticky; bottom: 0; z-index: 4;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-top: 16px; padding: 10px 12px;
+  border: 1px solid var(--line-soft); border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-1) 92%, transparent);
+  backdrop-filter: blur(10px);
+}
+.pm-dock-tags { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.pm-dock-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+
+.pm-read {
+  min-height: 52vh; padding: 22px 24px 28px; border-radius: 16px;
+  border: 1px solid var(--line-soft); background: var(--surface-1);
+}
+.pm-read-h { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.pm-read-h b { font-size: var(--fs-5); }
+.pm-read-h p { margin: 4px 0 0; color: var(--text-3); font-size: var(--fs-2); }
+.pm-read pre {
+  margin: 0; white-space: pre-wrap; word-break: break-word;
+  font: inherit; font-size: 15px; line-height: 1.75; color: var(--text);
+}
+.pm-back {
+  height: 32px; padding: 0 12px; border-radius: 999px; cursor: pointer; margin-left: auto;
+  border: 1px solid var(--line); background: var(--surface-0); color: var(--text-2); font: inherit; font-size: var(--fs-2);
+}
+
+#pmDlg { width: min(720px, calc(100vw - 32px)); }
+#pmDlg label { display: block; margin: 12px 0 6px; font-size: var(--fs-2); color: var(--text-3); }
+#pmDlg input, #pmDlg textarea, #pmDlg select {
+  width: 100%; box-sizing: border-box; padding: 8px 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--surface-0); color: var(--text); font: inherit; font-size: var(--fs-3);
+}
+#pmDlg textarea { min-height: 220px; resize: vertical; line-height: 1.6; }
+.pm-row { display: flex; gap: 8px; }
+.pm-row > * { flex: 1; min-width: 0; }
+.pm-edit-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.pm-edit-tags button { cursor: pointer; font: inherit; }
+.pm-cat-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line-faint); }
+.pm-cat-row input { flex: 1; }
+.pm-cat-row i { width: 10px; height: 10px; border-radius: 3px; background: rgb(var(--c)); flex: none; }
