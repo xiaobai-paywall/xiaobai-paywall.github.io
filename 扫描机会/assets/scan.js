@@ -642,7 +642,8 @@
 
   function renderRows() {
     const matched = filtered();
-    const rows = matched.filter((r) => !promisingHeld(r));
+    // 功能卡上的图标包含「今天只在一个榜」的应用。点进该功能时列表要和卡片一致，未选功能时它们仍只在「有潜力的新单品」里。
+    const rows = matched.filter((r) => ui.theme !== 'all' || !promisingHeld(r));
     renderPotential();
     const body = document.getElementById('scBody');
     const cs = cols();
@@ -795,11 +796,18 @@
   function watchTag(r) {
     const w = r.watch;
     if (!w) return '';
-    const stay = w.held ? '今天只在其中一个榜上，旧名次不写进主列表。' : '两个榜都反复出现过。';
+    const stay = w.held ? '今天只在其中一个榜上，另一个榜不显示旧名次。' : '两个榜都反复出现过。';
     return `<span class="sc-watch" title="上架 ${r.age} 天。近 30 天免费榜 ${w.free_days} 天、畅销榜 ${w.gross_days} 天。${stay}">常上榜</span>`;
   }
 
   function rankBits(r) {
+    if (promisingHeld(r) && r.watch && D) {
+      const w = r.watch;
+      const gross = w.gross_date === D.date ? rankWord(r.grossing_rank, r.gross_overall) : '—';
+      const free = w.free_date === D.date ? `免费 ${rankWord(r.free_rank, r.free_overall)}` : '今天不在免费榜';
+      const miss = w.gross_date === D.date ? '' : ' · 今天不在畅销榜';
+      return `<b>${gross}</b><span class="sc-sm">${free}${miss}</span>`;
+    }
     return `<b>${rankWord(r.grossing_rank, r.gross_overall)}</b><span class="sc-sm">免费 ${rankWord(r.free_rank, r.free_overall)}</span>`;
   }
 
