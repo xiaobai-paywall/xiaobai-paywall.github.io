@@ -1899,13 +1899,14 @@ def _delisted_row(row):
         "days_on": row["days_on"],
         "last_chart": row["last_chart"],
         "last_rank": row["last_rank"],
+        "found_on": row["found_on"],
     }
 
 
 def removed_apps(conn, cfg, today):
     """一直在榜、最近还在、今天商店里已经查不到的产品。只是掉出榜单、应用还在的不算下架。
 
-    新发现的才进飞书。页面上的名单会留下，直到商店里又能查到；没点开就一直显示。
+    新发现的才进飞书。页面保留最近 30 天查不到的产品，超过 30 天或商店里又能查到就去掉。
     返回 (页面上要显示的全部, 这次新发现的)。
     """
     if STORE != "ios":
@@ -1916,6 +1917,8 @@ def removed_apps(conn, cfg, today):
     today_d = dt.date.fromisoformat(today)
     since = (today_d - dt.timedelta(days=HISTORY_DAYS)).isoformat()
     recent = (today_d - dt.timedelta(days=2)).isoformat()
+    keep_from = (today_d - dt.timedelta(days=30)).isoformat()
+    conn.execute("DELETE FROM delisted WHERE ifnull(found_on, last_seen) < ?", (keep_from,))
     on_today = {
         r["app_id"]
         for r in conn.execute(

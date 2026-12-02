@@ -38,7 +38,7 @@
   let potRows = [];
   let alertRows = [];
   const ALERT_INBOX = 'scan-alert-inbox-v1';
-  const ALERT_READ = 'scan-alert-read-v1';
+  const ALERT_KEEP_DAYS = 30;
   const LS_KEY = 'scan-ui-v1';
   const PALETTE = ['250,204,21', '79,140,255', '52,211,153', '251,146,60', '236,72,153', '45,212,191', '167,139,250', '34,211,238', '163,230,53', '96,165,250', '248,113,113', '148,163,184', '244,114,182'];
   // 其他海外榜的行没有美国专属的字段，排序时用全球的对应值
@@ -495,7 +495,7 @@
       enough ? kpi('7 日上升', rising, '个', '畅销榜名次比一周前更靠前，或新进榜')
         : kpi('90 天内上线', fresh, '个', `7 日变化要积累 7 天数据，目前 ${D.history_days} 天`),
       go('scPotOpen', 'sc-kpi-pot', '有潜力的新单品', '上架半年内，近 30 天两个榜都反复出现，今天还在其中一个榜上'),
-      go('scAlertOpen', 'sc-kpi-alert', '突然下架', '一直在榜，商店里已经查不到。没点开就一直留在这里'),
+      go('scAlertOpen', 'sc-kpi-alert', '突然下架', '近 30 天一直在榜、后来商店里查不到的产品'),
     ].join('');
   }
 
@@ -699,39 +699,35 @@
     }).join('');
   }
 
-  function alertReadSet() {
-    try { return new Set(JSON.parse(localStorage.getItem(ALERT_READ) || '[]')); }
-    catch { return new Set(); }
+  function alertDay(r) {
+    return String((r && (r.found_on || r.last_seen)) || '').slice(0, 10);
+  }
+
+  function alertWithinMonth(r) {
+    const day = alertDay(r);
+    if (!day || !D || !D.date) return true;
+    return (Date.parse(D.date) - Date.parse(day)) / 864e5 <= ALERT_KEEP_DAYS;
   }
 
   function alertInboxRows() {
     if (!D || isGp()) return [];
-    const read = alertReadSet();
     let saved = [];
     try { saved = JSON.parse(localStorage.getItem(ALERT_INBOX) || '[]'); } catch { saved = []; }
     const map = new Map();
     saved.forEach((r) => { if (r && r.app_id) map.set(String(r.app_id), r); });
     (D.removed || []).forEach((r) => {
-      if (r && r.app_id && !developerBlocked(r.developer)) map.set(String(r.app_id), r);
+      if (r && r.app_id && !developerBlocked(r.developer)) map.set(String(r.app_id), { ...map.get(String(r.app_id)), ...r });
     });
     const live = new Set([...(D.items || []), ...(D.overseas || [])].map((r) => String(r.app_id)));
-    [...map.keys()].forEach((id) => { if (live.has(id)) map.delete(id); });
-    try { localStorage.setItem(ALERT_INBOX, JSON.stringify([...map.values()].slice(0, 200))); } catch { /* 隐私模式写不进去时，这次扫描里的下架仍然显示 */ }
-    return [...map.values()]
-      .filter((r) => !read.has(String(r.app_id)) && !developerBlocked(r.developer))
-      .sort((a, b) => (b.days_on || 0) - (a.days_on || 0) || (a.last_rank || 999) - (b.last_rank || 999));
-  }
-
-  function markAlertsRead(rows) {
-    const read = alertReadSet();
-    rows.forEach((r) => read.add(String(r.app_id)));
-    try { localStorage.setItem(ALERT_READ, JSON.stringify([...read].slice(-400))); } catch { /* 记不住已读时，下次打开还会显示 */ }
+    const rows = [...map.values()].filter((r) => !live.has(String(r.app_id)) && !developerBlocked(r.developer) && alertWithinMonth(r));
+    try { localStorage.setItem(ALERT_INBOX, JSON.stringify(rows.slice(0, 200))); } catch { /* 隐私模式写不进去时，这次扫描里的下架仍然显示 */ }
+    return rows.sort((a, b) => alertDay(b).localeCompare(alertDay(a)) || (a.last_rank || 999) - (b.last_rank || 999));
   }
 
   function fillAlerts() {
     if (!alertDlg) return;
     alertDlg.innerHTML = `<div class="sc-dh sc-pot-head">
-        <div><b>突然下架</b><span>${alertRows.length} 个 · 前几天一直在榜，商店里已经查不到</span></div>
+        <div><b>突然下架</b><span>${alertRows.length} 个 · 近 30 天一直在榜，后来商店里查不到</span></div>
         <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
       </div>
       <div class="sc-dbody">${alertRows.length ? `<ul class="sc-pot-rows">${alertRows.map((r) => `<li><a class="sc-pot-row sc-alert-row" href="${esc(r.url)}" target="_blank" rel="noopener">
@@ -739,7 +735,7 @@
           <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre || '')}</small>
           <em>近 30 天在榜 ${r.days_on} 天，${esc((r.last_seen || '').slice(5))} 还在${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}</em></span>
           <span class="sc-pot-rank"><b>已下架</b><small>打开商店页</small></span>
-        </a></li>`).join('')}</ul>` : `<p class="sc-pot-empty">没有未读的下架</p>`}</div>`;
+        </a></li>`).join('')}</ul>` : `<p class="sc-pot-empty">近 30 天没有下架</p>`}</div>`;
   }
 
   function openAlerts() {
@@ -1142,10 +1138,6 @@
       const outside = e.target === alertDlg && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom);
       if (outside || e.target.closest('[data-close]')) alertDlg.close();
     });
-    alertDlg.addEventListener('close', () => {
-      if (alertRows.length) markAlertsRead(alertRows);
-      releaseLock();
-      renderRemoved();
-    });
+    alertDlg.addEventListener('close', releaseLock);
   }
 })();
