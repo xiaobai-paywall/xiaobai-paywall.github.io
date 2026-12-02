@@ -731,12 +731,12 @@
         <div><b>突然下架</b><span>${alertRows.length} 个 · 近 30 天一直在榜，后来商店里查不到</span></div>
         <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
       </div>
-      <div class="sc-dbody">${alertRows.length ? `<ul class="sc-pot-rows">${alertRows.map((r) => `<li><a class="sc-pot-row sc-alert-row" href="${esc(r.url)}" target="_blank" rel="noopener">
+      <div class="sc-dbody">${alertRows.length ? `<ul class="sc-pot-rows">${alertRows.map((r) => `<li><button type="button" class="sc-pot-row sc-alert-row" data-open="${esc(r.app_id)}">
           <img src="${esc(r.icon)}" alt="" />
           <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre || '')}</small>
           <em>近 30 天在榜 ${r.days_on} 天，${esc((r.last_seen || '').slice(5))} 还在${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}</em></span>
-          <span class="sc-pot-rank"><b>已下架</b><small>打开商店页</small></span>
-        </a></li>`).join('')}</ul>` : `<p class="sc-pot-empty">近 30 天没有下架</p>`}</div>`;
+          <span class="sc-pot-rank"><b>已下架</b><small>查看详情</small></span>
+        </button></li>`).join('')}</ul>` : `<p class="sc-pot-empty">近 30 天没有下架</p>`}</div>`;
   }
 
   function openAlerts() {
@@ -905,6 +905,47 @@
         <a class="run sm" href="${esc(r.url)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>${storeName()}</a>
         <a class="run sm ghost" href="https://appmagic.rocks/iphone/${slug(r.name)}/${r.app_id}" target="_blank" rel="noopener">AppMagic</a>
         <a class="run sm ghost" href="https://www.qimai.cn/app/baseinfo/appid/${r.app_id}/country/${b ? b.c : D.country}" target="_blank" rel="noopener">七麦数据</a>
+        <button class="run sm ghost" data-copy="${esc(r.name)}">复制名称</button>
+      </div>`;
+    dlg.querySelector('.sc-dbody').scrollTop = 0;
+    document.documentElement.classList.add('dlg-lock');
+    dlg.showModal();
+  }
+
+  function openRemoved(r) {
+    const items = Array.isArray(r.items) ? r.items : [];
+    const view = { ...r, items, history: r.history || [], free_history: r.free_history || [], max_price: r.max_price || 0, min_price: r.min_price || 0 };
+    const priced = items.length > 0;
+    dlg.innerHTML = `
+      <div class="sc-dh">
+        <img src="${esc(r.icon)}" alt="" />
+        <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag">${esc(r.genre || '')}</span><span class="sc-loose">已下架</span></p></div>
+        <button class="dlg-x" data-close aria-label="关闭">×</button>
+      </div>
+      <div class="sc-dbody">
+      ${r.intro || r.features?.length ? `<div class="sc-intro">
+        ${r.intro ? `<p>${esc(plain(r.intro))}</p>` : ''}
+        ${r.features?.length ? `<div class="sc-feats">${r.features.map((f) => `<span title="${esc(plain(f))}">${esc(plain(f))}</span>`).join('')}</div>` : ''}
+      </div>` : ''}
+      <div class="sc-tiles">
+        <div class="sc-tile key"><span>下架前在榜</span><b>${r.days_on || 0}<small> 天</small></b><em>近 30 天</em></div>
+        <div class="sc-tile"><span>最后出现</span><b>${esc((r.last_seen || '').slice(5) || '—')}</b><em>${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}</em></div>
+        <div class="sc-tile"><span>最贵内购</span><b class="money">${priced ? money(view.max_price) : '—'}</b><em>${priced ? `最低 ${money(view.min_price)} · ${priceInfo(view).tiers} 档` : '下架前没有记下价格'}</em></div>
+        <div class="sc-tile"><span>上线</span><b>${r.age != null ? `${r.age}<small> 天</small>` : '—'}</b><em>${esc(r.release_date || '商店里已经查不到')}</em></div>
+      </div>
+      <div class="sc-cols"><div class="sc-col">
+      <div class="sc-blk sc-blk-why"><div class="sec-h">为什么在这里</div><ul class="sc-why"><li><span>近 30 天在分类榜 <b>${r.days_on || 0}</b> 天，${esc((r.last_seen || '').slice(5))} 还在${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}。今天商店里已经查不到，所以从主列表拿掉了。</span></li></ul></div>
+      <div class="sc-blk sc-blk-chart"><div class="sec-h">30 日排名走势</div>${view.history.length >= 2 ? chart(view) : '<div class="sc-spark-na" style="padding:22px 0;text-align:center">下架前没有留下排名走势</div>'}</div>
+      </div><div class="sc-col">
+      <div class="sc-blk sc-blk-iap"><div class="sec-h">内购价格<small>下架前记下的美国商店价格</small></div>
+        ${priced ? iapList(view) : '<div class="sc-spark-na">下架前没有记下内购价格</div>'}
+      </div>
+      </div></div>
+      </div>
+      <div class="dlg-foot">
+        <a class="run sm" href="${esc(r.url)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>${storeName()}</a>
+        <a class="run sm ghost" href="https://appmagic.rocks/iphone/${slug(r.name)}/${r.app_id}" target="_blank" rel="noopener">AppMagic</a>
+        <a class="run sm ghost" href="https://www.qimai.cn/app/baseinfo/appid/${r.app_id}/country/${D.country}" target="_blank" rel="noopener">七麦数据</a>
         <button class="run sm ghost" data-copy="${esc(r.name)}">复制名称</button>
       </div>`;
     dlg.querySelector('.sc-dbody').scrollTop = 0;
@@ -1234,7 +1275,11 @@
     alertDlg.addEventListener('click', (e) => {
       const b = alertDlg.getBoundingClientRect();
       const outside = e.target === alertDlg && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom);
-      if (outside || e.target.closest('[data-close]')) alertDlg.close();
+      if (outside || e.target.closest('[data-close]')) { alertDlg.close(); return; }
+      const card = e.target.closest('[data-open]');
+      if (!card) return;
+      const r = alertRows.find((x) => String(x.app_id) === card.dataset.open);
+      if (r) openRemoved(r);
     });
     alertDlg.addEventListener('close', releaseLock);
   }

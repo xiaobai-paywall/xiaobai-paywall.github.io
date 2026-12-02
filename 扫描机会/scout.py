@@ -1903,6 +1903,56 @@ def _delisted_row(row):
     }
 
 
+def _removed_snapshot(conn, cfg, app_id, today):
+    """下架前记下的简介、价格和排名，给详情弹窗用。缺了哪一项就空着。"""
+    country = cfg["country"]
+    extra = {}
+    app = conn.execute(
+        "SELECT release_date, rating, rating_count FROM apps WHERE app_id=?", (app_id,)
+    ).fetchone()
+    if app and app["release_date"]:
+        extra["release_date"] = app["release_date"]
+        extra["age"] = (dt.date.fromisoformat(today) - dt.date.fromisoformat(app["release_date"])).days
+        extra["rating"] = app["rating"]
+        extra["rating_count"] = app["rating_count"]
+    info = conn.execute(
+        "SELECT intro, features FROM info WHERE app_id=? AND country=?", (app_id, country)
+    ).fetchone()
+    if info:
+        extra["intro"] = info["intro"] or ""
+        try:
+            extra["features"] = json.loads(info["features"] or "[]")
+        except json.JSONDecodeError:
+            extra["features"] = []
+    iap = conn.execute(
+        "SELECT items FROM iap WHERE app_id=? AND country=?", (app_id, country)
+    ).fetchone()
+    if iap and iap["items"]:
+        try:
+            items = json.loads(iap["items"])
+        except json.JSONDecodeError:
+            items = []
+        prices = [parse_price(p) for _, p in items]
+        paid = [p for p in prices if p > 0]
+        extra["items"] = items
+        extra["max_price"] = max(prices) if prices else 0
+        extra["min_price"] = min(paid) if paid else 0
+    since = (dt.date.fromisoformat(today) - dt.timedelta(days=HISTORY_DAYS)).isoformat()
+
+    def hist(chart):
+        rows = conn.execute(
+            "SELECT date, MIN(rank) AS rank FROM ranks "
+            "WHERE country=? AND app_id=? AND chart=? AND genre_id!=? AND date>=? "
+            "GROUP BY date ORDER BY date",
+            (country, app_id, chart, OVERALL, since),
+        ).fetchall()
+        return [[r["date"], r["rank"]] for r in rows]
+
+    extra["history"] = hist("grossing")
+    extra["free_history"] = hist("free")
+    return extra
+
+
 def removed_apps(conn, cfg, today):
     """一直在榜、最近还在、今天商店里已经查不到的产品。只是掉出榜单、应用还在的不算下架。
 
@@ -1985,11 +2035,16 @@ def removed_apps(conn, cfg, today):
             )
             fresh.append(item)
         conn.commit()
-    page = [
-        _delisted_row(r)
-        for r in conn.execute("SELECT * FROM delisted ORDER BY days_on DESC, last_rank")
-        if not developer_blocked(r["developer"], excluded)
-    ]
+    page = []
+    for r in conn.execute("SELECT * FROM delisted ORDER BY days_on DESC, last_rank"):
+        if developer_blocked(r["developer"], excluded):
+            continue
+        item = _delisted_row(r)
+        try:
+            item.update(_removed_snapshot(conn, cfg, r["app_id"], today))
+        except Exception as exc:
+            log(f"下架详情没补上 {r['name']}: {exc}")
+        page.append(item)
     if fresh:
         log("突然下架 " + "、".join(a["name"] for a in fresh))
     return page, fresh
