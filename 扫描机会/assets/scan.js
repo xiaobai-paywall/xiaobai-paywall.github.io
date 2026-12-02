@@ -945,9 +945,99 @@
     dlg.showModal();
   }
 
+  // 主题在扫描时写入。下面这组和 config.toml 的新增关键词一致，先把当前数据里的空主题补上。
+  // 只填空主题，不改已经归好的；指定不归类的应用保持空白。
+  const THEME_KEEP_EMPTY = new Set([
+    'com.live.flight.tracker',
+    'com.gg.housedesign.draw.houseplan.free',
+    'com.woodworkingplan.woodidentify',
+  ]);
+  const THEME_FILL = [
+    ['手机清理 / 存储清理', ['photo recovery', '照片恢复', 'deleted files', '已删除的照片']],
+    ['投屏到电视', ['screen mirror', 'cast to tv', '屏幕镜像', 'tv cast']],
+    ['测量', ['ar ruler', 'measuring tape', 'ruler']],
+    ['天气 / 灾害', ['weather', 'noaa', '天气雷达', '天气预报', '野火', 'wildfire']],
+    ['航班优惠', ['flight deal', '航班优惠', '机票']],
+    ['驾驶记录 / 车友社交', ['speed camera', 'speed alert', '超速', '测速']],
+    ['学语言', ['speak english']],
+    ['学习备考', ['flashcard', '抽认卡', 'ai tutor', 'study companion', 'homework', 'study tools', '间隔重复']],
+    ['游戏录像 / 攻略', ['game clip', 'game clipping', '游戏片段', 'backbone', 'unofficial guide', '开放世界游戏']],
+    ['AI 视频生成 / 剪辑', ['avatar', 'pixverse', 'higgsfield']],
+    ['竖屏短剧', ['drama short', 'shorts & reels', 'tv & shorts', 'reel.ai']],
+    ['漫画', ['comix', '漫画', '网络漫画', 'manga']],
+    ['读书记录', ['discuss books', '跟踪书籍']],
+    ['餐厅发现', ['餐厅']],
+    ['农场直购', ['farmers market', '农场', '农贸']],
+    ['节日相机', ['elf alert', 'elf watch', 'elf & santa', 'christmas magic', '小精灵', '圣诞']],
+    ['AI 照片 / 修图 / 试妆', ['selfie', 'aesthetic pose', 'poses', '姿势', '复古', '身体美化', 'insta360', 'retro camera', 'vintage']],
+    ['AI 设计（Logo / 3D / 改车）', ['ai slides', '幻灯片', 'car edit', '改车']],
+    ['主题壁纸 / 桌面美化', ['widgetsmith', 'locket', 'widgetable', '小组件', 'font keyboard', '字体制作', 'emoji maker', '表情符号']],
+    ['社媒保存 / 账号分析', ['无水印', 'unfollow', 'video downloader', 'linktree', 'link in bio', 'repost remover', 'followers tracker']],
+    ['直播 / 语音派对', ['直播平台', 'live stream', 'livestream', '语音房', 'voice party', 'group voice', '派对游戏', '派对房']],
+    ['匿名倾诉', ['ask me anything', '匿名港湾', 'vent & confess', '倾吐']],
+    ['探监通讯', ['囚犯', '看守所', 'getting out']],
+    ['交友 / 视频聊天', ['meet new friends', '社交圈', '社交媒体平台']],
+    ['密码 / 账号安全', ['password manager', '密码管理', 'authenticator', '双重身份验证', '身份验证码', 'vpn', 'phone security', '身份盗用', '来电防护']],
+    ['体育投注', ['next bet', 'sports bet', '体育投注']],
+    ['音乐播放器', ['铃声', '人声消除', 'remover vocal', 'singing']],
+    ['编程工具', ['python', 'coding editor']],
+    ['AI 聊天助手', ['ai agent', 'perplexity', 'plaud', '工作助手'], true],
+    ['拍照识别估价（卡牌 / 古董等）', ['identify anything', '识别植物', '识别动物', 'lens scan']],
+    ['健康监测', ['体温', '发烧', 'body temperature', 'for fever']],
+    ['设备查找', ['device tracker', '查找设备']],
+    ['家人定位', ['家庭监护', '智能袜', 'owlet']],
+    ['包裹追踪', ['package track', '包裹追踪', '快递追踪']],
+    ['发票 / 表单', ['invoice', 'pdf converter', 'word to pdf', '在线表单']],
+    ['文件传输 / 云盘', ['wetransfer', 'transfer file', '大文件', 'terabox', '上传传输', '文件共享']],
+    ['智能家居 / 摄像头配套', ['led light', 'led lamp', '灯控', '远程视频监控']],
+    ['狩猎 / 钓鱼 / 户外', ['猎人', 'gohunt']],
+    ['加密货币', ['crypto', '加密货币', 'bitcoin', '比特币', 'kraken']],
+    ['行情预测', ['stock', '股票', '预测市场', 'market alert']],
+    ['创作者变现', ['substack', '成为创作者', '获得报酬', '变现']],
+    ['优惠发现', ['penny deal', '廉价购物', '降价']],
+    ['福利申领', ['military benefit', '军人', '福利追踪', 'serviceperks']],
+    ['理财 / 预算', ['budget', '预算', '理财', 'money track', 'savings goal', '储蓄目标']],
+    ['习惯 / 计划', ['self-care', '自我关爱', '情绪跟踪']],
+    ['健身 / 减肥', ['running', '跑步', 'walking', '步行', '步数']],
+  ];
+  const fillNorm = (s) => String(s || '').replace(/\s+/g, ' ').toLowerCase();
+  function fallbackTheme(r) {
+    const name = fillNorm(r.name);
+    const intro = fillNorm(r.intro);
+    const feat = fillNorm((r.features || []).join(' '));
+    let best = null;
+    THEME_FILL.forEach(([theme, keys, anchor]) => {
+      let nameHits = 0;
+      let openHits = 0;
+      let anchored = false;
+      keys.forEach((raw) => {
+        const key = raw.toLowerCase();
+        if (!key) return;
+        if (name.includes(key)) { nameHits += 1; anchored = true; }
+        else if (intro.includes(key)) { openHits += 1; anchored = true; }
+        else if (feat.includes(key)) openHits += 1;
+      });
+      if (anchor && !anchored) return;
+      const score = nameHits * 5 + openHits * 2;
+      if (score >= 2 && (!best || score > best[0])) best = [score, theme];
+    });
+    return best ? best[1] : '';
+  }
+  function fillEmptyThemes(data) {
+    if (!data) return;
+    [data.items, data.overseas].forEach((list) => {
+      (list || []).forEach((r) => {
+        if (!r || r.theme || THEME_KEEP_EMPTY.has(String(r.app_id))) return;
+        const theme = fallbackTheme(r);
+        if (theme) r.theme = theme;
+      });
+    });
+  }
+
   // ---------- 事件 ----------
 
   function mount() {
+    fillEmptyThemes(D);
     renderShell();
     renderBadge();
     if (!D) return;

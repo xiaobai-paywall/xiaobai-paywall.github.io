@@ -212,7 +212,7 @@ auto_push = true
 # 清理类的简介常提到照片、视频，要放在照片、视频类前面
 [[themes]]
 name = "手机清理 / 存储清理"
-keywords = ["cleaner", "cleanup", "clean up", "storage clean", "phone storage", "junk", "清理", "重复照片", "释放空间"]
+keywords = ["cleaner", "cleanup", "clean up", "storage clean", "phone storage", "junk", "清理", "重复照片", "释放空间", "photo recovery", "照片恢复", "deleted files", "已删除的照片"]
 
 # 简介里常提到 scanner（警用电台），要放在「打印扫描」前面
 [[themes]]
@@ -228,10 +228,24 @@ keywords = ["screen time", "屏幕时间", "block reels", "屏蔽短视频", "�
 name = "电视遥控"
 keywords = ["tv remote", "remote control", "电视遥控", "遥控器"]
 
+# 名称里的 screen mirror 要先于车机类的「投屏」，电视镜像不是车机
+[[themes]]
+name = "投屏到电视"
+keywords = ["screen mirror", "cast to tv", "屏幕镜像", "tv cast"]
+
 # 测面积、卷尺，要放在导航前面，避免简介里的「地图」以后被划走
 [[themes]]
 name = "测量"
-keywords = ["测量土地", "tape measure", "卷尺", "acres", "测面积"]
+keywords = ["测量土地", "tape measure", "卷尺", "acres", "测面积", "ar ruler", "measuring tape", "ruler"]
+
+# 天气、航班写在导航前面，避免简介里的地图把它们划走
+[[themes]]
+name = "天气 / 灾害"
+keywords = ["weather", "noaa", "天气雷达", "天气预报", "野火", "wildfire"]
+
+[[themes]]
+name = "航班优惠"
+keywords = ["flight deal", "航班优惠", "机票"]
 
 # 导航类经常顺带写「支持 CarPlay」，要放在 CarPlay 美化前面
 [[themes]]
@@ -244,12 +258,17 @@ keywords = ["carplay", "car play", "hicar", "android auto", "车机", "车载", 
 
 [[themes]]
 name = "驾驶记录 / 车友社交"
-keywords = ["drive tracker", "行程记录", "驾驶", "车友", "汽车爱好者", "车队", "car enthusiast", "speedometer", "车速"]
+keywords = ["drive tracker", "行程记录", "驾驶", "车友", "汽车爱好者", "车队", "car enthusiast", "speedometer", "车速", "speed camera", "speed alert", "超速", "测速"]
 
 # 带 AI 角色扮演的学语言应用，要先归到学语言
 [[themes]]
 name = "学语言"
-keywords = ["learn english", "学英语", "语言学习", "口语", "language learn", "sign language", "手语", "语言导师", "english tutor", "language tutor", "英语导师", "目标语言", "母语者", "spanish"]
+keywords = ["learn english", "学英语", "语言学习", "口语", "language learn", "sign language", "手语", "语言导师", "english tutor", "language tutor", "英语导师", "目标语言", "母语者", "spanish", "speak english"]
+
+# 闪卡、作业放在学语言后面，避免「英语导师」被划成备考
+[[themes]]
+name = "学习备考"
+keywords = ["flashcard", "抽认卡", "ai tutor", "study companion", "homework", "study tools", "间隔重复"]
 
 # 圣经类常叫「Bible Chat & Companion」，要放在 AI 角色前面
 [[themes]]
@@ -267,14 +286,23 @@ keywords = ["互动小说", "互动动漫", "角色聊天", "角色对话", "角
             "ai character", "ai chars", "ai companion", "chat & companion", "人工智能角色", "ai town", "create your own ai",
             "ai story", "story chat", "ai 故事", "人物画廊", "playable anime"]
 
-# 简介里常提到「发到 Reels / Shorts」，要放在短剧前面
+# 游戏录像放在视频生成前面，避免 game clip 被 video clip 划走
+[[themes]]
+name = "游戏录像 / 攻略"
+keywords = ["game clip", "game clipping", "游戏片段", "backbone", "unofficial guide", "开放世界游戏"]
+
+# 简介里常提到「发到 Reels / Shorts」，要放在短剧前面。不要用单独的 reels / shorts
 [[themes]]
 name = "AI 视频生成 / 剪辑"
-keywords = ["视频切片", "video clip", "跳舞视频", "舞蹈视频", "dance generator", "dance video", "ai video", "video generator", "video maker", "视频生成", "换脸", "face swap", "video editor", "视频编辑", "ai 视频", "修改视频", "视频扩展", "文字转视频"]
+keywords = ["视频切片", "video clip", "跳舞视频", "舞蹈视频", "dance generator", "dance video", "ai video", "video generator", "video maker", "视频生成", "换脸", "face swap", "video editor", "视频编辑", "ai 视频", "修改视频", "视频扩展", "文字转视频", "avatar", "pixverse", "higgsfield"]
 
 [[themes]]
 name = "竖屏短剧"
-keywords = ["短剧", "short drama", "微短剧", "微连续剧", "mini drama", "dramas", "drama tv"]
+keywords = ["短剧", "short drama", "微短剧", "微连续剧", "mini drama", "dramas", "drama tv", "drama short", "shorts & reels", "tv & shorts", "reel.ai"]
+
+[[themes]]
+name = "漫画"
+keywords = ["comix", "漫画", "网络漫画", "manga"]
 
 [[themes]]
 name = "言情网文"
@@ -286,11 +314,20 @@ keywords = ["audiobook", "有声读物", "有声书"]
 
 [[themes]]
 name = "读书记录"
-keywords = ["book tracker", "读书记录", "书架", "tbr", "reading tracker"]
+keywords = ["book tracker", "读书记录", "书架", "tbr", "reading tracker", "discuss books", "跟踪书籍"]
 
 [[themes]]
 name = "膳食计划 / 菜单"
 keywords = ["meal plan", "膳食", "晚餐计划", "一周菜单", "购物清单", "食谱", "recipe", "healthy eating"]
+
+# 餐厅、农场放在膳食后面，简介里同时写到食谱时仍归膳食
+[[themes]]
+name = "餐厅发现"
+keywords = ["餐厅"]
+
+[[themes]]
+name = "农场直购"
+keywords = ["farmers market", "农场", "农贸"]
 
 [[themes]]
 name = "AI 配音 / 语音输入"
@@ -301,8 +338,12 @@ name = "翻译"
 keywords = ["translat", "翻译"]
 
 [[themes]]
+name = "节日相机"
+keywords = ["elf alert", "elf watch", "elf & santa", "christmas magic", "小精灵", "圣诞"]
+
+[[themes]]
 name = "AI 照片 / 修图 / 试妆"
-keywords = ["ai photo", "headshot", "修图", "证件照", "老照片", "photo enhance", "照片美化", "photo editor", "滤镜", "hairstyle", "换发型", "试妆", "photoshop", "image editor", "图像编辑", "发型", "写真", "baby photo", "photoshoot"]
+keywords = ["ai photo", "headshot", "修图", "证件照", "老照片", "photo enhance", "照片美化", "photo editor", "滤镜", "hairstyle", "换发型", "试妆", "photoshop", "image editor", "图像编辑", "发型", "写真", "baby photo", "photoshoot", "selfie", "aesthetic pose", "poses", "姿势", "复古", "身体美化", "insta360", "retro camera", "vintage"]
 
 [[themes]]
 name = "AR 描画 / 学画画"
@@ -318,19 +359,44 @@ keywords = ["室内设计", "interior design", "房间改造"]
 
 [[themes]]
 name = "AI 设计（Logo / 3D / 改车）"
-keywords = ["logo maker", "徽标", "3d model", "3d print", "car designer"]
+keywords = ["logo maker", "徽标", "3d model", "3d print", "car designer", "ai slides", "幻灯片", "car edit", "改车"]
 
 [[themes]]
 name = "主题壁纸 / 桌面美化"
-keywords = ["wallpaper", "壁纸", "launcher", "启动器", "themes & widgets", "icons & widgets", "battery icon", "emoji battery", "屏幕宠物", "键盘主题"]
+keywords = ["wallpaper", "壁纸", "launcher", "启动器", "themes & widgets", "icons & widgets", "battery icon", "emoji battery", "屏幕宠物", "键盘主题", "widgetsmith", "locket", "widgetable", "小组件", "font keyboard", "字体制作", "emoji maker", "表情符号"]
+
+[[themes]]
+name = "社媒保存 / 账号分析"
+keywords = ["无水印", "unfollow", "video downloader", "linktree", "link in bio", "repost remover", "followers tracker"]
+
+# 用「直播平台 / live stream」，不用单独的「直播」，避免警用电台和投屏被划进来
+[[themes]]
+name = "直播 / 语音派对"
+keywords = ["直播平台", "live stream", "livestream", "语音房", "voice party", "group voice", "派对游戏", "派对房"]
+
+[[themes]]
+name = "匿名倾诉"
+keywords = ["ask me anything", "匿名港湾", "vent & confess", "倾吐"]
+
+[[themes]]
+name = "探监通讯"
+keywords = ["囚犯", "看守所", "getting out"]
 
 [[themes]]
 name = "交友 / 视频聊天"
-keywords = ["video chat", "视频聊天", "dating", "约会", "meet new people", "call & meet", "call & chat", "单身", "live video", "实时视频", "结识", "附近的人", "新朋友", "视频通话", "next date", "结交"]
+keywords = ["video chat", "视频聊天", "dating", "约会", "meet new people", "call & meet", "call & chat", "单身", "live video", "实时视频", "结识", "附近的人", "新朋友", "视频通话", "next date", "结交", "meet new friends", "社交圈", "社交媒体平台"]
+
+[[themes]]
+name = "密码 / 账号安全"
+keywords = ["password manager", "密码管理", "authenticator", "双重身份验证", "身份验证码", "vpn", "phone security", "身份盗用", "来电防护"]
 
 [[themes]]
 name = "第二电话号码"
 keywords = ["second phone number", "second line", "第二条线路", "第二个号码", "text number", "phone number"]
+
+[[themes]]
+name = "体育投注"
+keywords = ["next bet", "sports bet", "体育投注"]
 
 [[themes]]
 name = "足球比分 / 赛事数据"
@@ -346,26 +412,47 @@ keywords = ["reverse audio", "reverse song", "倒放"]
 
 [[themes]]
 name = "音乐播放器"
-keywords = ["music player", "mp3", "music streaming", "音乐播放器"]
+keywords = ["music player", "mp3", "music streaming", "音乐播放器", "铃声", "人声消除", "remover vocal", "singing"]
+
+[[themes]]
+name = "编程工具"
+keywords = ["python", "coding editor"]
 
 # 很宽泛（修图、角色类也常写 AI assistant），放在后面兜底。
 # 功能点里顺带写一句不算，必须出现在名称或开头那句简介里
 [[themes]]
 name = "AI 聊天助手"
 anchor = "intro"
-keywords = ["ai assistant", "chat assistant", "ai 助手", "聊天助手", "ai 队友", "ai teammate", "聊天机器人", "chatbot", "ask ai"]
+keywords = ["ai assistant", "chat assistant", "ai 助手", "聊天助手", "ai 队友", "ai teammate", "聊天机器人", "chatbot", "ask ai", "ai agent", "perplexity", "plaud", "工作助手"]
 
 [[themes]]
 name = "拍照识别估价（卡牌 / 古董等）"
-keywords = ["识卡", "card scan", "tcg", "identifier", "拍照识别", "估价"]
+keywords = ["识卡", "card scan", "tcg", "identifier", "拍照识别", "估价", "identify anything", "识别植物", "识别动物", "lens scan"]
 
 [[themes]]
 name = "健康监测"
-keywords = ["heart rate", "心率", "blood pressure", "血压", "health monitor", "blood sugar", "血糖", "heart health", "心脏健康", "glucose", "血氧"]
+keywords = ["heart rate", "心率", "blood pressure", "血压", "health monitor", "blood sugar", "血糖", "heart health", "心脏健康", "glucose", "血氧", "体温", "发烧", "body temperature", "for fever"]
+
+# 找耳机、找钥匙放在家人定位前面，避免 device tracker 被 phone tracker 划走
+[[themes]]
+name = "设备查找"
+keywords = ["device tracker", "查找设备"]
 
 [[themes]]
 name = "家人定位"
-keywords = ["family finder", "phone tracker", "家人定位", "共享位置", "位置共享", "location shar"]
+keywords = ["family finder", "phone tracker", "家人定位", "共享位置", "位置共享", "location shar", "家庭监护", "智能袜", "owlet"]
+
+[[themes]]
+name = "包裹追踪"
+keywords = ["package track", "包裹追踪", "快递追踪"]
+
+[[themes]]
+name = "发票 / 表单"
+keywords = ["invoice", "pdf converter", "word to pdf", "在线表单"]
+
+[[themes]]
+name = "文件传输 / 云盘"
+keywords = ["wetransfer", "transfer file", "大文件", "terabox", "上传传输", "文件共享"]
 
 [[themes]]
 name = "打印扫描"
@@ -373,11 +460,11 @@ keywords = ["printer", "打印", "扫描文档", "文档扫描", "scanner"]
 
 [[themes]]
 name = "智能家居 / 摄像头配套"
-keywords = ["门铃", "doorbell", "监控摄像头", "camera app", "远程看家", "智能家居"]
+keywords = ["门铃", "doorbell", "监控摄像头", "camera app", "远程看家", "智能家居", "led light", "led lamp", "灯控", "远程视频监控"]
 
 [[themes]]
 name = "狩猎 / 钓鱼 / 户外"
-keywords = ["hunting", "狩猎", "fishing", "钓鱼", "户外", "徒步"]
+keywords = ["hunting", "狩猎", "fishing", "钓鱼", "户外", "徒步", "猎人", "gohunt"]
 
 [[themes]]
 name = "大脑训练 / 益智"
@@ -392,17 +479,42 @@ name = "乐器学习"
 keywords = ["guitar", "吉他", "和弦", "piano", "钢琴", "ukulele"]
 
 [[themes]]
+name = "加密货币"
+keywords = ["crypto", "加密货币", "bitcoin", "比特币", "kraken"]
+
+[[themes]]
+name = "行情预测"
+keywords = ["stock", "股票", "预测市场", "market alert"]
+
+[[themes]]
+name = "创作者变现"
+keywords = ["substack", "成为创作者", "获得报酬", "变现"]
+
+[[themes]]
 name = "新闻摘要"
 keywords = ["新闻摘要", "news digest", "标题", "headline"]
+
+[[themes]]
+name = "优惠发现"
+keywords = ["penny deal", "廉价购物", "降价"]
+
+[[themes]]
+name = "福利申领"
+keywords = ["military benefit", "军人", "福利追踪", "serviceperks"]
 
 [[themes]]
 name = "索赔 / 退款"
 keywords = ["索赔", "集体诉讼", "class action", "claim your money", "和解"]
 
+# 预算放在习惯前面，避免「制定预算」被「规划」划成习惯
+[[themes]]
+name = "理财 / 预算"
+keywords = ["budget", "预算", "理财", "money track", "savings goal", "储蓄目标"]
+
 [[themes]]
 name = "习惯 / 计划"
-keywords = ["habit", "习惯", "planner", "规划", "待办", "to-do"]
+keywords = ["habit", "习惯", "planner", "规划", "待办", "to-do", "self-care", "自我关爱", "情绪跟踪"]
 
 [[themes]]
 name = "健身 / 减肥"
-keywords = ["workout", "健身", "fasting", "断食", "卡路里", "calorie", "减肥", "体重", "太极", "tai chi"]
+keywords = ["workout", "健身", "fasting", "断食", "卡路里", "calorie", "减肥", "体重", "太极", "tai chi", "running", "跑步", "walking", "步行", "步数"]
