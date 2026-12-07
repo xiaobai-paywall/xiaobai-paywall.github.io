@@ -3,7 +3,6 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 const LS_KEY = 'paywall-gallery-v1';
 const ASSET_DIR = '素材';
-const DATA_FILE = 'data.js';
 const PALETTE = ['250,204,21', '79,140,255', '52,211,153', '251,146,60', '236,72,153', '45,212,191', '167,139,250', '34,211,238', '163,230,53', '148,163,184'];
 // 分组和标签全部由用户自己创建，不预置任何文案。
 // 直接输入新标签但还没有分组时，会自动放进「未分组」。
@@ -46,39 +45,20 @@ const fileData = normalize(window.__GALLERY__);
 const localData = readLocal();
 let db = [fileData, localData].filter(Boolean).sort((a, b) => b.savedAt - a.savedAt)[0] || emptyData();
 
-let dir = null;
-let connState = 'none';
-let dirty = !!(localData && (!fileData || localData.savedAt > fileData.savedAt));
+function cacheLocal() {
+  localStorage.setItem(LS_KEY, JSON.stringify(db));
+}
 
 function persist() {
   db.savedAt = Date.now();
-  localStorage.setItem(LS_KEY, JSON.stringify(db));
-  dirty = true;
-  scheduleWrite();
+  cacheLocal();
+  clearTimeout(persist._t);
+  persist._t = setTimeout(() => {
+    HubUpload.gallery(db).catch((err) => toast(err.message, true));
+  }, 400);
 }
 
-let writeTimer;
-function scheduleWrite() {
-  clearTimeout(writeTimer);
-  writeTimer = setTimeout(writeDataFile, 400);
-}
-
-async function writeDataFile() {
-  if (!dir || connState !== 'ok') { renderConn(); return; }
-  try {
-    const fh = await dir.getFileHandle(DATA_FILE, { create: true });
-    const w = await fh.createWritable();
-    await w.write(`window.__GALLERY__ = ${JSON.stringify(db, null, 1)};\n`);
-    await w.close();
-    dirty = false;
-  } catch (err) {
-    connState = 'err';
-    toast(`保存到素材文件夹失败：${err.message}`, true);
-  }
-  renderConn();
-}
-
-// ---------- 素材文件夹（File System Access API） ----------
+// ---------- 图片存在这台浏览器里 ----------
 
 const fsSupported = 'showDirectoryPicker' in window;
 
@@ -105,8 +85,6 @@ async function idb(store, mode, fn) {
     tx.onerror = () => reject(tx.error);
   });
 }
-const saveHandle = (h) => idb('kv', 'readwrite', (s) => s.put(h, 'dir'));
-const loadHandle = () => idb('kv', 'readonly', (s) => s.get('dir')).catch(() => null);
 const putFile = (name, blob) => idb('files', 'readwrite', (s) => s.put(blob, name));
 const deleteFile = (name) => idb('files', 'readwrite', (s) => s.delete(name));
 const fileNames = () => idb('files', 'readonly', (s) => s.getAllKeys()).catch(() => []);
@@ -118,81 +96,6 @@ async function loadLocalFiles() {
     const blob = await getFile(name);
     if (blob) blobUrls[name] = URL.createObjectURL(blob);
   }
-}
-
-async function restoreConnection() {
-  if (!fsSupported) { connState = 'unsupported'; renderConn(); return; }
-  const h = await loadHandle();
-  if (!h) { connState = 'none'; renderConn(); return; }
-  dir = h;
-  const perm = await h.queryPermission({ mode: 'readwrite' });
-  connState = perm === 'granted' ? 'ok' : 'prompt';
-  if (connState === 'ok') await afterConnected();
-  renderConn();
-}
-
-async function connect() {
-  if (!fsSupported) {
-    toast('当前浏览器不支持写入文件夹，请用 Chrome 或 Edge 打开', true);
-    return false;
-  }
-  try {
-    if (dir && connState !== 'ok') {
-      const perm = await dir.requestPermission({ mode: 'readwrite' });
-      if (perm === 'granted') { connState = 'ok'; await afterConnected(); renderConn(); return true; }
-    }
-    let h = await window.showDirectoryPicker({ id: 'paywall-sucai', mode: 'readwrite' });
-    if (h.name !== ASSET_DIR) {
-      try {
-        h = await h.getDirectoryHandle(ASSET_DIR);
-      } catch {
-        if (!confirm(`你选的是「${h.name}」，不是「${ASSET_DIR}」文件夹。\n建议选择 订阅页图库/${ASSET_DIR}。仍然把素材存到「${h.name}」吗？`)) return false;
-      }
-    }
-    dir = h;
-    connState = 'ok';
-    await saveHandle(h);
-    await afterConnected();
-    renderConn();
-    toast(`已连接素材文件夹「${h.name}」`);
-    return true;
-  } catch (err) {
-    if (err.name !== 'AbortError') toast(`连接失败：${err.message}`, true);
-    return false;
-  }
-}
-
-async function afterConnected() {
-  try {
-    const fh = await dir.getFileHandle(DATA_FILE);
-    const text = await (await fh.getFile()).text();
-    const fromDisk = normalize(JSON.parse(text.replace(/^window\.__GALLERY__\s*=\s*/, '').replace(/;\s*$/, '')));
-    if (fromDisk && fromDisk.savedAt > db.savedAt) {
-      db = fromDisk;
-      localStorage.setItem(LS_KEY, JSON.stringify(db));
-      dirty = false;
-      renderAll();
-    }
-  } catch { /* 文件夹里还没有 data.js */ }
-  await backupFilesToDisk();
-  if (dirty || !db.savedAt) { db.savedAt ||= Date.now(); await writeDataFile(); }
-}
-
-async function writeToDisk(name, blob) {
-  const fh = await dir.getFileHandle(name, { create: true });
-  const w = await fh.createWritable();
-  await w.write(blob);
-  await w.close();
-}
-
-async function backupFilesToDisk() {
-  const onDisk = new Set();
-  for await (const [n] of dir.entries()) onDisk.add(n);
-  const missing = (await fileNames()).filter((n) => !onDisk.has(n));
-  for (const n of missing) {
-    try { await writeToDisk(n, await getFile(n)); } catch { /* 下次连接时再补 */ }
-  }
-  if (missing.length) toast(`已把 ${missing.length} 个文件备份到「${dir.name}」`);
 }
 
 async function decodePixels(blob, colorSpace) {
@@ -231,9 +134,7 @@ async function saveMedia(original) {
   const name = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}.${ext}`;
   await putFile(name, file);
   blobUrls[name] = URL.createObjectURL(file);
-  if (dir && connState === 'ok') {
-    try { await writeToDisk(name, file); } catch { /* 浏览器里已有一份，下次连接时补备份 */ }
-  }
+  await HubUpload.image(name, file);
   return name;
 }
 
@@ -242,25 +143,15 @@ async function removeImages(names) {
   for (const n of names) {
     if (used.has(n)) continue;
     try { await deleteFile(n); } catch { /* 忽略 */ }
-    if (dir && connState === 'ok') {
-      try { await dir.removeEntry(n); } catch { /* 文件可能已被手动删除 */ }
-    }
+    if (blobUrls[n]) { URL.revokeObjectURL(blobUrls[n]); delete blobUrls[n]; }
+    HubUpload.removeImage(n).catch(() => {});
   }
 }
 
 const blobUrls = {};
 const imgSrc = (name) => blobUrls[name] || `${ASSET_DIR}/${encodeURIComponent(name)}`;
 
-window.imgFallback = async (el) => {
-  const name = el.dataset.name;
-  if (!name || el.dataset.tried || !dir || connState !== 'ok') return;
-  el.dataset.tried = '1';
-  try {
-    const file = await (await dir.getFileHandle(name)).getFile();
-    blobUrls[name] = URL.createObjectURL(file);
-    el.src = isVideo(name) ? `${blobUrls[name]}#t=0.1` : blobUrls[name];
-  } catch { /* 文件不存在 */ }
-};
+window.imgFallback = (el) => { el.dataset.tried = '1'; };
 function mediaTag(name, attrs = '', { controls = false } = {}) {
   const common = `data-name="${esc(name)}" onerror="imgFallback(this)" ${attrs}`;
   if (isVideo(name)) {
@@ -411,26 +302,7 @@ function chipHtml(tag, { on = false, count, removable = false, mini = false, att
     count !== undefined ? `<small>${count}</small>` : ''}${removable ? '<span class="x">×</span>' : ''}</${el}>`;
 }
 
-function renderConn() {
-  const el = $('#conn');
-  const map = {
-    ok: ['ok', dirty ? '备份中…' : '已备份到素材文件夹'],
-    prompt: ['idle', '继续备份到素材文件夹'],
-    none: ['idle', '备份到素材文件夹（可选）'],
-    err: ['err', '备份失败，点此重连'],
-  };
-  el.hidden = connState === 'unsupported';
-  if (el.hidden) return;
-  const [cls, text] = map[connState];
-  el.className = `conn ${cls}`;
-  el.textContent = text;
-  el.title = connState === 'ok'
-    ? `图片和数据已同步一份到「${dir?.name}」文件夹`
-    : '素材已经保存在本机浏览器里。想在硬盘上也留一份（方便备份、让 AI 读取），可以连接 订阅页图库/素材 文件夹';
-}
-
 function renderAll() {
-  renderConn();
   renderSidebar();
   renderGrid();
   if (state.openId) renderDrawer();
@@ -588,8 +460,7 @@ async function uploadFiles(fileList, appendTo = null) {
   openQuickTag(ids);
 }
 
-// 「待整理」收件箱：导入后删除原图，避免重复上传。
-// 必须先连接素材备份文件夹，且确认图片已写进去才删原图，防止浏览器数据被清后两边都丢。
+// 「待整理」收件箱：写进这台浏览器成功后才删除原图。
 const INBOX_DIR = '待整理';
 const saveInbox = (h) => idb('kv', 'readwrite', (s) => s.put(h, 'inbox'));
 const loadInbox = () => idb('kv', 'readonly', (s) => s.get('inbox')).catch(() => null);
@@ -603,24 +474,16 @@ async function pickInbox() {
       if (!confirm(`你选的是「${h.name}」，不是「${INBOX_DIR}」文件夹。\n导入后会删除里面的原图，确定用「${h.name}」吗？`)) return null;
     }
   }
-  if (h.name === ASSET_DIR || (dir && await h.isSameEntry(dir))) {
-    toast('不能选素材文件夹，请选择 商业变现/待整理', true);
+  if (h.name === ASSET_DIR) {
+    toast('请选择 商业变现/待整理，不要选别的文件夹', true);
     return null;
   }
   await saveInbox(h);
   return h;
 }
 
-async function isOnDisk(name) {
-  try { return (await (await dir.getFileHandle(name)).getFile()).size > 0; } catch { return false; }
-}
-
 async function importInbox() {
   if (!fsSupported) { toast('当前浏览器不支持读取文件夹，请用 Chrome 或 Edge 打开', true); return; }
-  if (!dir || connState !== 'ok') {
-    toast('请先点右上角「备份到素材文件夹」，连接后才能导入并删除原图', true);
-    return;
-  }
   let inbox;
   try { inbox = await pickInbox(); } catch (err) {
     if (err.name !== 'AbortError') toast(`打开文件夹失败：${err.message}`, true);
@@ -642,7 +505,8 @@ async function importInbox() {
     try {
       const name = await saveMedia(f);
       ids.push(createItem([name], f.name.replace(/\.[^.]+$/, '')).id);
-      if (await isOnDisk(name)) { await inbox.removeEntry(f.name); removed += 1; }
+      await inbox.removeEntry(f.name);
+      removed += 1;
     } catch (err) { toast(`「${f.name}」导入失败：${err.message}`, true); }
   }
   if (!ids.length) return;
@@ -651,7 +515,7 @@ async function importInbox() {
   renderGrid();
   const kept = ids.length - removed;
   openQuickTag(ids, {
-    title: `已导入 ${ids.length} 张图片，已从「${inbox.name}」删除原图${kept ? `（${kept} 张没写进素材文件夹，原图保留）` : ''}`,
+    title: `已导入 ${ids.length} 张图片，已从「${inbox.name}」删除原图${kept ? `（${kept} 张没保存成功，原图保留）` : ''}`,
   });
 }
 
@@ -830,7 +694,6 @@ async function blobOf(name) {
   if (blobUrls[name]) return (await fetch(blobUrls[name])).blob();
   const local = await getFile(name).catch(() => null);
   if (local) return local;
-  if (dir && connState === 'ok') return (await dir.getFileHandle(name)).getFile();
   throw new Error('找不到文件');
 }
 
@@ -912,7 +775,6 @@ function closeCompare() {
 
 // ---------- 事件 ----------
 
-$('#conn').addEventListener('click', () => { if (connState !== 'ok' || dirty) connect(); });
 $('#search').addEventListener('input', (e) => { state.q = e.target.value; renderSidebar(); renderGrid(); });
 $('#btnClear').addEventListener('click', () => {
   state.tagFilter.clear(); state.q = ''; $('#search').value = '';
@@ -1065,7 +927,7 @@ drawer.addEventListener('click', async (e) => {
   switch (actionEl?.dataset.action) {
     case 'close': closeDrawer(); break;
     case 'delete-item':
-      if (!confirm(`确定删除 ${it.id}？素材文件夹里的图片也会一起删除。`)) return;
+      if (!confirm(`确定删除 ${it.id}？`)) return;
       deleteItem(it.id);
       closeDrawer(); renderSidebar(); renderGrid(); toast('已删除');
       break;
@@ -1205,13 +1067,8 @@ window.addEventListener('paste', (e) => {
   const files = [...(e.clipboardData?.files || [])];
   if (files.length) uploadFiles(files, state.openId);
 });
-window.addEventListener('beforeunload', (e) => {
-  if (dirty && connState === 'ok') { writeDataFile(); e.preventDefault(); }
-});
-
 migrateLegacyPresets();
-if (!db.savedAt) localStorage.setItem(LS_KEY, JSON.stringify(db));
+if (!db.savedAt) cacheLocal();
 $('#btnInbox').hidden = !fsSupported;
 renderAll();
 loadLocalFiles().then(() => { renderGrid(); if (state.openId) renderDrawer(); });
-restoreConnection();

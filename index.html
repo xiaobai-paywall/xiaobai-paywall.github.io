@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#070b16" />
   <title>商业变现</title>
+  <script>try { if (sessionStorage.getItem('site-unlocked') !== '1') document.documentElement.classList.add('locked'); } catch (e) {}</script>
   <base href="订阅页图库/" />
   <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg" />
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" />
   <!-- 改了 CSS / JS 就把 v= 改成当天日期，否则浏览器可能拿新的 JS 配旧的 CSS -->
-  <link rel="stylesheet" href="assets/style.css?v=20261130b" />
+  <link rel="stylesheet" href="assets/style.css?v=20261207a" />
   <link rel="stylesheet" href="../assets/tokens.css?v=20261112e" />
-  <link rel="stylesheet" href="../assets/hub.css?v=20261130j" />
+  <link rel="stylesheet" href="../assets/hub.css?v=20261207b" />
   <link rel="stylesheet" href="../提示词/assets/prompts.css?v=20261130f" />
   <link rel="stylesheet" href="../扫描机会/assets/scan.css?v=20261202a" />
   <link rel="stylesheet" href="../回收预估/assets/roi.css?v=20261112e" />
@@ -98,7 +99,6 @@
             <div id="tagFilters"></div>
           </aside>
           <div class="gl-dock-actions">
-            <button id="conn" class="conn"></button>
             <button id="btnTags" class="pill-btn">管理标签</button>
             <button id="btnInbox" class="pill-btn" title="导入「待整理」文件夹里的所有截图，导入成功后删除原图">从「待整理」导入</button>
             <button id="btnUpload" class="pill-btn primary"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>上传图片</button>
@@ -115,7 +115,7 @@
     </main>
   </div>
 
-  <div class="foot">素材和提示词保存在本机浏览器，可分别备份到「订阅页图库/素材」和「提示词/数据」 · 扫描数据来自 App Store 公开榜单，每天更新，仅供选品参考</div>
+  <div class="foot">口令在网页里。在这台电脑上点添加，图片和提示词会上传到 GitHub · 扫描数据来自 App Store 公开榜单，每天更新，仅供选品参考</div>
 </div>
 
 <aside id="drawer" class="drawer" hidden></aside>
@@ -130,11 +130,13 @@
 <dialog class="xb-dlg sc-dlg sc-pot-dlg" id="scanPotDlg"></dialog>
 <dialog class="xb-dlg sc-dlg sc-pot-dlg" id="scanAlertDlg"></dialog>
 
-<script src="assets/app.js?v=20261130b"></script>
+<script src="../assets/gate.js?v=20261207b"></script>
+<script src="../assets/upload.js?v=20261207e"></script>
+<script src="assets/app.js?v=20261207e"></script>
 <script src="../扫描机会/assets/scan.js?v=20261202d"></script>
 <script src="../回收预估/assets/model.js?v=20261112e"></script>
 <script src="../回收预估/assets/roi.js?v=20261112e"></script>
-<script src="../提示词/assets/prompts.js?v=20261130g"></script>
+<script src="../提示词/assets/prompts.js?v=20261207e"></script>
 <script src="../assets/hub.js?v=20261130d"></script>
 </body>
 </html>
