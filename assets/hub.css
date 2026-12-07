@@ -11,23 +11,6 @@
   --up: #34d399; --down: #f87171;
 }
 html { scroll-behavior: smooth; }
-.site-gate {
-  position: fixed; inset: 0; z-index: 80; display: grid; place-items: center;
-  padding: 24px; background: #070b16;
-}
-.site-gate .box { width: min(360px, 100%); }
-.site-gate h1 { margin: 0 0 8px; font-size: 22px; }
-.site-gate p { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
-.site-gate input {
-  width: 100%; height: 44px; border-radius: 12px; border: 1px solid var(--border);
-  background: rgba(255,255,255,.04); color: var(--text); padding: 0 14px; font: inherit;
-}
-.site-gate button {
-  width: 100%; height: 44px; margin-top: 12px; border: 0; border-radius: 12px;
-  background: rgb(var(--brand-rgb)); color: #fff; font: inherit; font-weight: 650; cursor: pointer;
-}
-.site-gate .err { margin: 10px 0 0; color: var(--down, #f87171); font-size: 13px; }
-html.locked .wrap { display: none; }
 body { padding: 36px 22px 16px; }
 .wrap { max-width: 1480px; margin: 0 auto; min-height: calc(100vh - 52px); display: flex; flex-direction: column; }
 .num { font-variant-numeric: tabular-nums; }
