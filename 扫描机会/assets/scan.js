@@ -495,7 +495,7 @@
       enough ? kpi('7 日上升', rising, '个', '畅销榜名次比一周前更靠前，或新进榜')
         : kpi('90 天内上线', fresh, '个', `7 日变化要积累 7 天数据，目前 ${D.history_days} 天`),
       go('scPotOpen', 'sc-kpi-pot', '有潜力的新单品', '上架半年内，近 30 天两个榜都反复出现，今天还在其中一个榜上'),
-      go('scAlertOpen', 'sc-kpi-alert', '突然下架', '近 30 天一直在榜、后来商店里查不到的产品'),
+      go('scAlertOpen', 'sc-kpi-alert', '突然下架', '近 30 天一直在榜、后来商店里查不到的产品。重新上架的会标成恢复上架'),
     ].join('');
   }
 
@@ -720,23 +720,31 @@
       if (r && r.app_id && !developerBlocked(r.developer)) map.set(String(r.app_id), { ...map.get(String(r.app_id)), ...r });
     });
     const live = new Set([...(D.items || []), ...(D.overseas || [])].map((r) => String(r.app_id)));
-    const rows = [...map.values()].filter((r) => !live.has(String(r.app_id)) && !developerBlocked(r.developer) && alertWithinMonth(r));
+    const rows = [...map.values()].map((r) => (
+      live.has(String(r.app_id)) && !r.restored_on ? { ...r, restored_on: D.date } : r
+    )).filter((r) => !developerBlocked(r.developer) && alertWithinMonth(r));
     try { localStorage.setItem(ALERT_INBOX, JSON.stringify(rows.slice(0, 200))); } catch { /* 隐私模式写不进去时，这次扫描里的下架仍然显示 */ }
-    return rows.sort((a, b) => alertDay(b).localeCompare(alertDay(a)) || (a.last_rank || 999) - (b.last_rank || 999));
+    return rows.sort((a, b) => (a.restored_on ? 1 : 0) - (b.restored_on ? 1 : 0)
+      || alertDay(b).localeCompare(alertDay(a)) || (a.last_rank || 999) - (b.last_rank || 999));
   }
 
   function fillAlerts() {
     if (!alertDlg) return;
     alertDlg.innerHTML = `<div class="sc-dh sc-pot-head">
-        <div><b>突然下架</b><span>${alertRows.length} 个 · 近 30 天一直在榜，后来商店里查不到</span></div>
+        <div><b>突然下架</b><span>${alertRows.length} 个 · 近 30 天一直在榜，后来商店里查不到。重新上架的标成恢复上架</span></div>
         <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
       </div>
-      <div class="sc-dbody">${alertRows.length ? `<ul class="sc-pot-rows">${alertRows.map((r) => `<li><button type="button" class="sc-pot-row sc-alert-row" data-open="${esc(r.app_id)}">
+      <div class="sc-dbody">${alertRows.length ? `<ul class="sc-pot-rows">${alertRows.map((r) => {
+        const back = !!r.restored_on;
+        return `<li><button type="button" class="sc-pot-row sc-alert-row${back ? ' is-back' : ''}" data-open="${esc(r.app_id)}">
           <img src="${esc(r.icon)}" alt="" />
           <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre || '')}</small>
-          <em>近 30 天在榜 ${r.days_on} 天，${esc((r.last_seen || '').slice(5))} 还在${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}</em></span>
-          <span class="sc-pot-rank"><b>已下架</b><small>查看详情</small></span>
-        </button></li>`).join('')}</ul>` : `<p class="sc-pot-empty">近 30 天没有下架</p>`}</div>`;
+          <em>${back
+            ? `${esc((r.restored_on || '').slice(5))} 恢复上架。下架前近 30 天在榜 ${r.days_on} 天`
+            : `近 30 天在榜 ${r.days_on} 天，${esc((r.last_seen || '').slice(5))} 还在${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}`}</em></span>
+          <span class="sc-pot-rank"><b>${back ? '恢复上架' : '已下架'}</b><small>查看详情</small></span>
+        </button></li>`;
+      }).join('')}</ul>` : `<p class="sc-pot-empty">近 30 天没有下架</p>`}</div>`;
   }
 
   function openAlerts() {
@@ -919,7 +927,7 @@
     dlg.innerHTML = `
       <div class="sc-dh">
         <img src="${esc(r.icon)}" alt="" />
-        <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag">${esc(r.genre || '')}</span><span class="sc-loose">已下架</span></p></div>
+        <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag">${esc(r.genre || '')}</span><span class="${r.restored_on ? 'sc-back' : 'sc-loose'}">${r.restored_on ? '恢复上架' : '已下架'}</span></p></div>
         <button class="dlg-x" data-close aria-label="关闭">×</button>
       </div>
       <div class="sc-dbody">
@@ -931,10 +939,10 @@
         <div class="sc-tile key"><span>下架前在榜</span><b>${r.days_on || 0}<small> 天</small></b><em>近 30 天</em></div>
         <div class="sc-tile"><span>最后出现</span><b>${esc((r.last_seen || '').slice(5) || '—')}</b><em>${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}</em></div>
         <div class="sc-tile"><span>最贵内购</span><b class="money">${priced ? money(view.max_price) : '—'}</b><em>${priced ? `最低 ${money(view.min_price)} · ${priceInfo(view).tiers} 档` : '下架前没有记下价格'}</em></div>
-        <div class="sc-tile"><span>上线</span><b>${r.age != null ? `${r.age}<small> 天</small>` : '—'}</b><em>${esc(r.release_date || '商店里已经查不到')}</em></div>
+        <div class="sc-tile"><span>上线</span><b>${r.age != null ? `${r.age}<small> 天</small>` : '—'}</b><em>${esc(r.release_date || (r.restored_on ? '已恢复上架' : '商店里已经查不到'))}</em></div>
       </div>
       <div class="sc-cols"><div class="sc-col">
-      <div class="sc-blk sc-blk-why"><div class="sec-h">为什么在这里</div><ul class="sc-why"><li><span>近 30 天在分类榜 <b>${r.days_on || 0}</b> 天，${esc((r.last_seen || '').slice(5))} 还在${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}。今天商店里已经查不到，所以从主列表拿掉了。</span></li></ul></div>
+      <div class="sc-blk sc-blk-why"><div class="sec-h">为什么在这里</div><ul class="sc-why"><li><span>近 30 天在分类榜 <b>${r.days_on || 0}</b> 天，${esc((r.last_seen || '').slice(5))} 还在${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}。${r.restored_on ? `${esc((r.restored_on || '').slice(5))} 商店里又能查到，标成恢复上架。` : '后来商店里查不到，所以从主列表拿掉了。'}</span></li></ul></div>
       <div class="sc-blk sc-blk-chart"><div class="sec-h">30 日排名走势</div>${view.history.length >= 2 ? chart(view) : '<div class="sc-spark-na" style="padding:22px 0;text-align:center">下架前没有留下排名走势</div>'}</div>
       </div><div class="sc-col">
       <div class="sc-blk sc-blk-iap"><div class="sec-h">内购价格<small>下架前记下的美国商店价格</small></div>

@@ -74,6 +74,15 @@
 .sc-alert-row { border-color: rgba(248,113,113,.4); background: rgba(248,113,113,.08); text-decoration: none; }
 .sc-alert-row:hover { border-color: rgba(248,113,113,.75); background: rgba(248,113,113,.12); }
 .sc-alert-row .sc-pot-rank b, .sc-alert-row .sc-pot-rank small { color: #fca5a5; }
+.sc-alert-row.is-back { border-color: rgba(52,211,153,.4); background: rgba(52,211,153,.08); }
+.sc-alert-row.is-back:hover { border-color: rgba(52,211,153,.75); background: rgba(52,211,153,.12); }
+.sc-alert-row.is-back .sc-pot-main em,
+.sc-alert-row.is-back .sc-pot-rank b,
+.sc-alert-row.is-back .sc-pot-rank small { color: #6ee7b7; }
+.sc-back {
+  display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 650;
+  color: #6ee7b7; border: 1px solid rgba(52,211,153,.45); background: rgba(52,211,153,.1);
+}
 
 /* 功能聚合 */
 .sc-themes { margin-bottom: var(--sp-5); }

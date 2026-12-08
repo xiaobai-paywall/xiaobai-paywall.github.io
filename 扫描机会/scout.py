@@ -160,6 +160,9 @@ def open_db():
     info_cols = {row[1] for row in conn.execute("PRAGMA table_info(info)")}
     if "body" not in info_cols:
         conn.execute("ALTER TABLE info ADD COLUMN body TEXT")
+    delisted_cols = {row[1] for row in conn.execute("PRAGMA table_info(delisted)")}
+    if "restored_on" not in delisted_cols:
+        conn.execute("ALTER TABLE delisted ADD COLUMN restored_on TEXT")
     return conn
 
 
@@ -1900,6 +1903,7 @@ def _delisted_row(row):
         "last_chart": row["last_chart"],
         "last_rank": row["last_rank"],
         "found_on": row["found_on"],
+        "restored_on": row["restored_on"],
     }
 
 
@@ -1956,7 +1960,7 @@ def _removed_snapshot(conn, cfg, app_id, today):
 def removed_apps(conn, cfg, today):
     """一直在榜、最近还在、今天商店里已经查不到的产品。只是掉出榜单、应用还在的不算下架。
 
-    新发现的才进飞书。页面保留最近 30 天查不到的产品，超过 30 天或商店里又能查到就去掉。
+    新发现的才进飞书。页面保留最近 30 天。商店里又能查到、或重新出现在榜上时，不删记录，标上 restored_on。
     返回 (页面上要显示的全部, 这次新发现的)。
     """
     if STORE != "ios":
@@ -1977,7 +1981,10 @@ def removed_apps(conn, cfg, today):
         )
     }
     for app_id in on_today:
-        conn.execute("DELETE FROM delisted WHERE app_id=?", (app_id,))
+        conn.execute(
+            "UPDATE delisted SET restored_on=COALESCE(restored_on, ?) WHERE app_id=?",
+            (today, app_id),
+        )
 
     rows = conn.execute(
         "SELECT app_id, COUNT(DISTINCT date) AS days_on, MAX(date) AS last_seen "
@@ -2005,8 +2012,13 @@ def removed_apps(conn, cfg, today):
     fresh = []
     if found is not None:
         for app_id in stored_ids:
-            if app_id in found:
-                conn.execute("DELETE FROM delisted WHERE app_id=?", (app_id,))
+            if app_id in found or app_id in on_today:
+                conn.execute(
+                    "UPDATE delisted SET restored_on=COALESCE(restored_on, ?) WHERE app_id=?",
+                    (today, app_id),
+                )
+            else:
+                conn.execute("UPDATE delisted SET restored_on=NULL WHERE app_id=?", (app_id,))
         for r, app in picked:
             if r["app_id"] in found:
                 continue
