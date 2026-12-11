@@ -57,6 +57,11 @@
 .sc-pot-dlg { width: min(760px, calc(100vw - 32px)); }
 .sc-pot-head b { white-space: normal; }
 .sc-pot-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+#scanAlertDlg .sc-pot-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#scanAlertDlg .sc-pot-rows > li { min-width: 0; }
+#scanAlertDlg .sc-pot-main b,
+#scanAlertDlg .sc-pot-main small,
+#scanAlertDlg .sc-pot-main em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-pot-row {
   display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; width: 100%;
   padding: 12px; border-radius: 12px; cursor: pointer; text-align: left; color: inherit; font: inherit;
@@ -571,6 +576,7 @@ td .sc-sm[title], td[title] { cursor: help; }
 /* 手机弹窗：底部抽屉，内容按重要程度排：简介 → 关键数字 → 内购价格 → 为什么值得看 → 走势 → 各国 */
 @media (max-width: 640px) {
   .xb-dlg.sc-dlg { width: 100%; max-height: calc(100dvh - 86px - env(safe-area-inset-bottom)); margin-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  #scanAlertDlg .sc-pot-rows { grid-template-columns: 1fr; }
   .sc-pot-row { grid-template-columns: 44px minmax(0, 1fr); }
   .sc-pot-rank { grid-column: 2; text-align: left; }
   .sc-pot-rank b { white-space: normal; }
