@@ -2062,7 +2062,64 @@ def removed_apps(conn, cfg, today):
     return page, fresh
 
 
-def write_latest(conn, results, model, cfg, today, removed=None):
+def overall_fresh(conn, cfg, today):
+    """今天美国免费总榜前 200 里，上线不超过 90 天的产品。给页面单独一栏，方便打开商店体验。
+
+    不要求畅销榜和内购。大公司仍排除。
+    """
+    if STORE != "ios":
+        return []
+    country = cfg["country"]
+    genres = cfg["genres"]
+    excluded = set((cfg.get("filter") or {}).get("exclude_developers") or [])
+    limit = int((cfg.get("filter") or {}).get("overall_limit") or CHART_LIMIT)
+    today_d = dt.date.fromisoformat(today)
+    floor = (today_d - dt.timedelta(days=90)).isoformat()
+    rows = conn.execute(
+        "SELECT r.rank, a.app_id, a.name, a.developer, a.genre, a.release_date, a.url, a.icon, "
+        "a.rating, a.rating_count "
+        "FROM ranks r JOIN apps a ON a.app_id = r.app_id "
+        "WHERE r.date=? AND r.country=? AND r.chart='free' AND r.genre_id=? AND r.rank<=? "
+        "AND ifnull(a.release_date, '')>=? "
+        "ORDER BY r.rank",
+        (today, country, OVERALL, limit, floor),
+    ).fetchall()
+    out = []
+    for r in rows:
+        if developer_blocked(r["developer"], excluded):
+            continue
+        gid = EN_TO_GENRE.get(r["genre"] or "")
+        release = (r["release_date"] or "")[:10]
+        genre = genres.get(gid) if gid else ""
+        if not genre:
+            genre = {"Games": "游戏"}.get(r["genre"] or "", r["genre"] or "")
+        out.append({
+            "app_id": r["app_id"],
+            "name": r["name"],
+            "developer": r["developer"],
+            "genre": genre,
+            "url": r["url"],
+            "icon": r["icon"],
+            "rank": r["rank"],
+            "release_date": release,
+            "age": (today_d - dt.date.fromisoformat(release)).days if release else None,
+            "rating": r["rating"],
+            "rating_count": r["rating_count"],
+            "free_history": [
+                [h["date"], h["rank"]] for h in conn.execute(
+                    "SELECT date, MIN(rank) AS rank FROM ranks "
+                    "WHERE country=? AND app_id=? AND chart='free' AND genre_id=? "
+                    "GROUP BY date ORDER BY date",
+                    (country, r["app_id"], OVERALL),
+                )
+            ],
+        })
+    if out:
+        log(f"免费总榜新品 {len(out)} 个")
+    return out
+
+
+def write_latest(conn, results, model, cfg, today, removed=None, fresh=None):
     overseas_items = model.get("overseas", [])
     by_country, app_info = model.get("by_country", {}), model.get("app_info", {})
     scanned = conn.execute(
@@ -2100,6 +2157,7 @@ def write_latest(conn, results, model, cfg, today, removed=None):
         "top_rule": top_rule,
         "items": results,
         "removed": removed or [],
+        "fresh_overall": fresh or [],
         "overseas": overseas_items,
         "by_country": by_country,
         "app_info": app_info,
@@ -2297,7 +2355,8 @@ def main():
         except Exception as exc:
             log(f"模型对比失败: {exc}")
     log(f"符合条件 {len(results)} 个" + (f"，海外机会 {len(model['overseas'])} 个" if model["overseas"] else ""))
-    write_latest(conn, results, model, cfg, today, removed)
+    fresh = overall_fresh(conn, cfg, today) if STORE == "ios" else []
+    write_latest(conn, results, model, cfg, today, removed, fresh)
 
     if not args.no_fetch:
         publish(cfg, today, len(results))

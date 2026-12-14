@@ -33,8 +33,10 @@
   const gdl = (r) => r.global_dl ?? r.est_downloads;
   const root = document.getElementById('scan');
   const dlg = document.getElementById('scanDlg');
+  const freshDlg = document.getElementById('scanFreshDlg');
   const potDlg = document.getElementById('scanPotDlg');
   const alertDlg = document.getElementById('scanAlertDlg');
+  let freshRows = [];
   let potRows = [];
   let alertRows = [];
   const ALERT_INBOX = 'scan-alert-inbox-v1';
@@ -494,6 +496,7 @@
       hasGlobal() ? kpi('多国畅销', gross, '个', '在 2 个以上国家进了分类畅销榜前 10 的候选') : '',
       enough ? kpi('7 日上升', rising, '个', '畅销榜名次比一周前更靠前，或新进榜')
         : kpi('90 天内上线', fresh, '个', `7 日变化要积累 7 天数据，目前 ${D.history_days} 天`),
+      go('scFreshOpen', 'sc-kpi-fresh', '免费总榜新品', '今天在美国免费总榜前 200，上线不超过 90 天。点开可去商店体验'),
       go('scPotOpen', 'sc-kpi-pot', '有潜力的新单品', '上架半年内，近 30 天两个榜都反复出现，今天还在其中一个榜上'),
       go('scAlertOpen', 'sc-kpi-alert', '突然下架', '近 30 天一直在榜、后来商店里查不到的产品。重新上架的会标成恢复上架'),
     ].join('');
@@ -602,6 +605,37 @@
       w.free_date === D.date ? r.free_rank : 9999,
     );
     return { on: on.join('、'), miss: miss.join('、'), best };
+  }
+
+  function fillFresh() {
+    if (!freshDlg) return;
+    freshDlg.innerHTML = `<div class="sc-dh sc-pot-head">
+        <div><b>免费总榜新品</b><span>${freshRows.length} 个 · 今天在美国免费总榜前 200，上线不超过 90 天</span></div>
+        <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
+      </div>
+      <div class="sc-dbody">${freshRows.length ? `<ul class="sc-pot-rows">${freshRows.map((r) => `<li><button type="button" class="sc-pot-row sc-fresh-row" data-open="${esc(r.app_id)}">
+          <img src="${esc(r.icon)}" alt="" />
+          <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre || '')}</small>
+          <em>上线 ${r.age != null ? `${r.age} 天` : '—'}${r.release_date ? ` · ${esc(r.release_date.slice(2))}` : ''}</em></span>
+          <span class="sc-pot-rank"><b>总榜 #${r.rank}</b><small>查看详情</small></span>
+        </button></li>`).join('')}</ul>` : `<p class="sc-pot-empty">今天总榜前 200 里没有 90 天内的新品</p>`}</div>`;
+  }
+
+  function openFresh() {
+    if (!freshDlg) return;
+    fillFresh();
+    document.documentElement.classList.add('dlg-lock');
+    if (!freshDlg.open) freshDlg.showModal();
+  }
+
+  function renderFresh() {
+    const btn = document.getElementById('scFreshOpen');
+    freshRows = !D || isGp() ? [] : (D.fresh_overall || []);
+    if (!btn) return;
+    btn.hidden = isGp();
+    const n = btn.querySelector('b');
+    if (n) n.innerHTML = `${freshRows.length}<small>个</small>`;
+    if (freshDlg?.open) fillFresh();
   }
 
   function renderPotential() {
@@ -765,6 +799,7 @@
   }
 
   function render() {
+    renderFresh();
     renderRemoved();
     renderThemes();
     renderFilters();
@@ -784,7 +819,7 @@
 
   function chart(r) {
     const g = r.history || [], f = r.free_history || [];
-    if (g.length < 2) {
+    if (g.length < 2 && f.length < 2) {
       return '<div class="sc-spark-na" style="padding:22px 0;text-align:center">排名走势需要至少 2 天数据，明天再来看</div>';
     }
     const dates = [...new Set([...g, ...f].map((x) => x[0]))].sort();
@@ -961,9 +996,50 @@
     dlg.showModal();
   }
 
+  function openOverallFresh(r) {
+    const view = { ...r, items: [], history: r.history || [], free_history: r.free_history || [], countries: r.countries || [] };
+    dlg.innerHTML = `
+      <div class="sc-dh">
+        <img src="${esc(r.icon)}" alt="" />
+        <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag">${esc(r.genre || '')}</span></p></div>
+        <button class="dlg-x" data-close aria-label="关闭">×</button>
+      </div>
+      <div class="sc-dbody">
+      <div class="sc-tiles">
+        <div class="sc-tile key"><span>免费总榜</span><b>#${r.rank}</b><em>今天 · 全部应用</em></div>
+        <div class="sc-tile"><span>评分</span><b>${r.rating_count ? (r.rating || 0).toFixed(1) : '—'}</b><em>${r.rating_count ? `${Number(r.rating_count).toLocaleString()} 条` : '还没有足够评分'}</em></div>
+        <div class="sc-tile"><span>最贵内购</span><b class="money">—</b><em>没进畅销榜，没有记下价格</em></div>
+        <div class="sc-tile"><span>上线</span><b>${r.age != null ? `${r.age}<small> 天</small>` : '—'}</b><em>${esc(r.release_date || '')}</em></div>
+      </div>
+      <div class="sc-cols"><div class="sc-col">
+      <div class="sc-blk sc-blk-why"><div class="sec-h">为什么在这里</div><ul class="sc-why"><li><span>今天在美国免费总榜第 <b>${r.rank}</b> 名，上线 ${r.age != null ? `<b>${r.age}</b> 天` : '时间未知'}。主列表只收同时上了畅销榜、有内购的产品，所以它单独放在这个栏目。</span></li></ul></div>
+      <div class="sc-blk sc-blk-chart"><div class="sec-h">30 日排名走势</div>${chart(view)}</div>
+      </div><div class="sc-col">
+      <div class="sc-blk sc-blk-iap"><div class="sec-h">内购价格<small>App Store 页面原顺序，最多 10 个</small></div>
+        <div class="sc-spark-na">没有抓到内购信息</div>
+      </div>
+      </div></div>
+      </div>
+      <div class="dlg-foot">
+        <a class="run sm" href="${esc(r.url)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>${storeName()}</a>
+        <a class="run sm ghost" href="https://appmagic.rocks/iphone/${slug(r.name)}/${r.app_id}" target="_blank" rel="noopener">AppMagic</a>
+        <a class="run sm ghost" href="https://www.qimai.cn/app/baseinfo/appid/${r.app_id}/country/${D.country}" target="_blank" rel="noopener">七麦数据</a>
+        <button class="run sm ghost" data-copy="${esc(r.name)}">复制名称</button>
+      </div>`;
+    dlg.querySelector('.sc-dbody').scrollTop = 0;
+    document.documentElement.classList.add('dlg-lock');
+    dlg.showModal();
+  }
+
   function openDetail(id) {
-    const r = D.items.find((x) => x.app_id === id);
-    if (!r) { const o = lookup(id); if (o) openAbroad(o); return; }
+    const r = D.items.find((x) => String(x.app_id) === String(id));
+    if (!r) {
+      const fresh = freshRows.find((x) => String(x.app_id) === String(id));
+      if (fresh) { openOverallFresh(fresh); return; }
+      const o = lookup(id);
+      if (o) openAbroad(o);
+      return;
+    }
     dlg.innerHTML = `
       <div class="sc-dh">
         <img src="${esc(r.icon)}" alt="" />
@@ -1138,6 +1214,7 @@
       return;
     }
     if (!D) return;
+    if (e.target.closest('#scFreshOpen')) { openFresh(); return; }
     if (e.target.closest('#scPotOpen')) { openPotential(); return; }
     if (e.target.closest('#scAlertOpen')) { openAlerts(); return; }
     const ft = e.target.closest('#scFilterToggle');
@@ -1269,6 +1346,16 @@
     if (!document.querySelector('dialog[open]')) document.documentElement.classList.remove('dlg-lock');
   };
   dlg.addEventListener('close', releaseLock);
+  if (freshDlg) {
+    freshDlg.addEventListener('click', (e) => {
+      const b = freshDlg.getBoundingClientRect();
+      const outside = e.target === freshDlg && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom);
+      if (outside || e.target.closest('[data-close]')) { freshDlg.close(); return; }
+      const card = e.target.closest('[data-open]');
+      if (card) openDetail(card.dataset.open);
+    });
+    freshDlg.addEventListener('close', releaseLock);
+  }
   if (potDlg) {
     potDlg.addEventListener('click', (e) => {
       const b = potDlg.getBoundingClientRect();

@@ -57,17 +57,26 @@
 .sc-pot-dlg { width: min(760px, calc(100vw - 32px)); }
 .sc-pot-head b { white-space: normal; }
 .sc-pot-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-#scanAlertDlg .sc-pot-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#scanAlertDlg .sc-pot-rows > li { min-width: 0; }
+#scanAlertDlg .sc-pot-rows,
+#scanFreshDlg .sc-pot-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#scanAlertDlg .sc-pot-rows > li,
+#scanFreshDlg .sc-pot-rows > li { min-width: 0; }
 #scanAlertDlg .sc-pot-main b,
 #scanAlertDlg .sc-pot-main small,
-#scanAlertDlg .sc-pot-main em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#scanAlertDlg .sc-pot-main em,
+#scanFreshDlg .sc-pot-main b,
+#scanFreshDlg .sc-pot-main small,
+#scanFreshDlg .sc-pot-main em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-fresh-row { text-decoration: none; border-color: rgba(56,189,248,.4); background: rgba(56,189,248,.08); }
+.sc-fresh-row:hover { border-color: rgba(56,189,248,.75); background: rgba(56,189,248,.14); }
+.sc-fresh-row .sc-pot-rank b, .sc-fresh-row .sc-pot-rank small { color: #7dd3fc; }
 .sc-pot-row {
   display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; width: 100%;
   padding: 12px; border-radius: 12px; cursor: pointer; text-align: left; color: inherit; font: inherit;
   border: 1px solid rgba(52,211,153,.28); background: rgba(52,211,153,.06);
 }
 .sc-pot-row:hover { border-color: rgba(52,211,153,.6); background: rgba(52,211,153,.1); }
+.sc-fresh-row:hover { border-color: rgba(56,189,248,.75); background: rgba(56,189,248,.14); }
 .sc-pot-row img { width: 44px; height: 44px; border-radius: 10px; }
 .sc-pot-main, .sc-pot-rank { min-width: 0; }
 .sc-pot-main b, .sc-pot-rank b { display: block; font-size: 14px; font-weight: 700; line-height: 1.35; }
@@ -136,9 +145,11 @@
 }
 .sc-kpi-go span, .sc-kpi-go b small { color: inherit; }
 .sc-kpi-go b small { opacity: .72; }
+.sc-kpis > .sc-kpi-fresh { color: #7dd3fc; background: rgba(56,189,248,.12); border: 1px solid rgba(56,189,248,.5); }
 .sc-kpis > .sc-kpi-pot { color: #6ee7b7; background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.5); }
 .sc-kpis > .sc-kpi-alert { color: #fca5a5; background: rgba(248,113,113,.12); border: 1px solid rgba(248,113,113,.5); }
 .sc-kpi-go:hover { transform: translateY(-1px); }
+.sc-kpis > .sc-kpi-fresh:hover { background: rgba(56,189,248,.2); border-color: rgba(56,189,248,.85); }
 .sc-kpis > .sc-kpi-pot:hover { background: rgba(52,211,153,.2); border-color: rgba(52,211,153,.85); }
 .sc-kpis > .sc-kpi-alert:hover { background: rgba(248,113,113,.2); border-color: rgba(248,113,113,.85); }
 .sc-pot-empty { margin: 8px 0 16px; color: var(--text-3); font-size: var(--fs-3); }
@@ -515,6 +526,7 @@ td .sc-sm[title], td[title] { cursor: help; }
   .sc-kpis > * { border-left: 0; border-top: 1px solid var(--line-faint); }
   .sc-kpis > :nth-child(even) { border-left: 1px solid var(--line-faint); }
   .sc-kpis > :nth-child(-n + 2) { border-top: 0; }
+  .sc-kpis > .sc-kpi-fresh { border: 1px solid rgba(56,189,248,.5); }
   .sc-kpis > .sc-kpi-pot { border: 1px solid rgba(52,211,153,.5); }
   .sc-kpis > .sc-kpi-alert { border: 1px solid rgba(248,113,113,.5); }
   .sc-kpi span { font-size: var(--fs-1); }
@@ -576,7 +588,8 @@ td .sc-sm[title], td[title] { cursor: help; }
 /* 手机弹窗：底部抽屉，内容按重要程度排：简介 → 关键数字 → 内购价格 → 为什么值得看 → 走势 → 各国 */
 @media (max-width: 640px) {
   .xb-dlg.sc-dlg { width: 100%; max-height: calc(100dvh - 86px - env(safe-area-inset-bottom)); margin-bottom: calc(76px + env(safe-area-inset-bottom)); }
-  #scanAlertDlg .sc-pot-rows { grid-template-columns: 1fr; }
+  #scanAlertDlg .sc-pot-rows,
+  #scanFreshDlg .sc-pot-rows { grid-template-columns: 1fr; }
   .sc-pot-row { grid-template-columns: 44px minmax(0, 1fr); }
   .sc-pot-rank { grid-column: 2; text-align: left; }
   .sc-pot-rank b { white-space: normal; }
