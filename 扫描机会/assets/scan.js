@@ -496,7 +496,7 @@
       hasGlobal() ? kpi('多国畅销', gross, '个', '在 2 个以上国家进了分类畅销榜前 10 的候选') : '',
       enough ? kpi('7 日上升', rising, '个', '畅销榜名次比一周前更靠前，或新进榜')
         : kpi('90 天内上线', fresh, '个', `7 日变化要积累 7 天数据，目前 ${D.history_days} 天`),
-      go('scFreshOpen', 'sc-kpi-fresh', '免费总榜新品', '今天在美国免费总榜前 200，上线不超过 90 天。点开可去商店体验'),
+      go('scFreshOpen', 'sc-kpi-fresh', '应用免费榜', '美国应用免费榜：总榜去掉游戏后按原顺序重排。点开可去商店体验'),
       go('scPotOpen', 'sc-kpi-pot', '有潜力的新单品', '上架半年内，近 30 天两个榜都反复出现，今天还在其中一个榜上'),
       go('scAlertOpen', 'sc-kpi-alert', '突然下架', '近 30 天一直在榜、后来商店里查不到的产品。重新上架的会标成恢复上架'),
     ].join('');
@@ -610,15 +610,15 @@
   function fillFresh() {
     if (!freshDlg) return;
     freshDlg.innerHTML = `<div class="sc-dh sc-pot-head">
-        <div><b>免费总榜新品</b><span>${freshRows.length} 个 · 今天在美国免费总榜前 200，上线不超过 90 天</span></div>
+        <div><b>应用免费榜</b><span>${freshRows.length} 个 · 美国免费总榜去掉游戏后的名次</span></div>
         <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
       </div>
       <div class="sc-dbody">${freshRows.length ? `<ul class="sc-pot-rows">${freshRows.map((r) => `<li><button type="button" class="sc-pot-row sc-fresh-row" data-open="${esc(r.app_id)}">
           <img src="${esc(r.icon)}" alt="" />
           <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre || '')}</small>
           <em>上线 ${r.age != null ? `${r.age} 天` : '—'}${r.release_date ? ` · ${esc(r.release_date.slice(2))}` : ''}</em></span>
-          <span class="sc-pot-rank"><b>总榜 #${r.rank}</b><small>查看详情</small></span>
-        </button></li>`).join('')}</ul>` : `<p class="sc-pot-empty">今天总榜前 200 里没有 90 天内的新品</p>`}</div>`;
+          <span class="sc-pot-rank"><b>应用榜 #${r.rank}</b><small>查看详情</small></span>
+        </button></li>`).join('')}</ul>` : `<p class="sc-pot-empty">今天没有抓到应用免费榜</p>`}</div>`;
   }
 
   function openFresh() {
@@ -1006,14 +1006,14 @@
       </div>
       <div class="sc-dbody">
       <div class="sc-tiles">
-        <div class="sc-tile key"><span>免费总榜</span><b>#${r.rank}</b><em>今天 · 全部应用</em></div>
+        <div class="sc-tile key"><span>应用免费榜</span><b>#${r.rank}</b><em>今天 · 不含游戏</em></div>
         <div class="sc-tile"><span>评分</span><b>${r.rating_count ? (r.rating || 0).toFixed(1) : '—'}</b><em>${r.rating_count ? `${Number(r.rating_count).toLocaleString()} 条` : '还没有足够评分'}</em></div>
         <div class="sc-tile"><span>最贵内购</span><b class="money">—</b><em>没进畅销榜，没有记下价格</em></div>
         <div class="sc-tile"><span>上线</span><b>${r.age != null ? `${r.age}<small> 天</small>` : '—'}</b><em>${esc(r.release_date || '')}</em></div>
       </div>
       <div class="sc-cols"><div class="sc-col">
-      <div class="sc-blk sc-blk-why"><div class="sec-h">为什么在这里</div><ul class="sc-why"><li><span>今天在美国免费总榜第 <b>${r.rank}</b> 名，上线 ${r.age != null ? `<b>${r.age}</b> 天` : '时间未知'}。主列表只收同时上了畅销榜、有内购的产品，所以它单独放在这个栏目。</span></li></ul></div>
-      <div class="sc-blk sc-blk-chart"><div class="sec-h">30 日排名走势</div>${chart(view)}</div>
+      <div class="sc-blk sc-blk-why"><div class="sec-h">为什么在这里</div><ul class="sc-why"><li><span>今天在美国应用免费榜第 <b>${r.rank}</b> 名。这张榜是免费总榜去掉游戏后按原顺序重排的，上线 ${r.age != null ? `<b>${r.age}</b> 天` : '时间未知'}。主列表只收同时上了畅销榜、有内购的产品，所以它单独放在这个栏目。</span></li></ul></div>
+      <div class="sc-blk sc-blk-chart"><div class="sec-h">30 日排名走势<small>下面是含游戏的免费总榜名次</small></div>${chart(view)}</div>
       </div><div class="sc-col">
       <div class="sc-blk sc-blk-iap"><div class="sec-h">内购价格<small>App Store 页面原顺序，最多 10 个</small></div>
         <div class="sc-spark-na">没有抓到内购信息</div>

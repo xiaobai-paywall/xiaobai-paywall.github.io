@@ -246,6 +246,22 @@ def developer_blocked(name, excluded):
     return any(re.search(rf"(^|[^a-z]){w}([^a-z]|$)", n) for w in ("apple", "sony", "uber", "ibm", "nba"))
 
 
+def fetch_store_ids(country, genre_id, chart):
+    """商店榜的全部 id，不按名次截断。美国免费总榜大约 210 个，比配置里的 200 略长。"""
+    front = STORE_FRONTS.get(country)
+    pop = POP_IDS.get(chart)
+    if not front or not pop:
+        raise RuntimeError(f"没有 {country} {chart} 的商店榜")
+    url = (
+        "https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewTop"
+        f"?genreId={genre_id}&popId={pop}&dataOnly=true"
+    )
+    data = json.loads(http_get(url, headers={"X-Apple-Store-Front": front}))
+    page = data["pageData"]["segmentedControl"]["segments"][0]["pageData"]
+    board = next(c for c in page["topCharts"] if str(c.get("id")) == pop)
+    return [str(i) for i in board["adamIds"]]
+
+
 def fetch_store_chart(country, genre_id, chart, limit):
     """App Store 商店接口的分类榜。公开 RSS 最多 100 名，这个接口给到 200，前 100 和 RSS 一致。"""
     front = STORE_FRONTS.get(country)
@@ -2062,62 +2078,92 @@ def removed_apps(conn, cfg, today):
     return page, fresh
 
 
-def overall_fresh(conn, cfg, today):
-    """今天美国免费总榜前 200 里，上线不超过 90 天的产品。给页面单独一栏，方便打开商店体验。
+def display_genre(genre_en, genres):
+    """商店返回的英文分类换成页面用的中文。游戏单独标出来，方便剔除。"""
+    gid = EN_TO_GENRE.get(genre_en or "")
+    name = genres.get(gid) if gid else ""
+    if name:
+        return name
+    return {"Games": "游戏"}.get(genre_en or "", genre_en or "")
 
-    不要求畅销榜和内购。大公司和游戏不收。
+
+def overall_fresh(conn, cfg, today):
+    """美国应用免费榜：免费总榜去掉游戏后按原来的先后重排。
+
+    苹果的应用免费榜就是总榜剔掉游戏。公开接口的免费总榜大约 210 名，
+    去掉游戏后通常一百七十名上下，到不了整 200。大公司留着，跟商店榜一致。
+    不要求畅销榜和内购，也不限上线天数。
     """
     if STORE != "ios":
         return []
     country = cfg["country"]
     genres = cfg["genres"]
-    excluded = set((cfg.get("filter") or {}).get("exclude_developers") or [])
-    limit = int((cfg.get("filter") or {}).get("overall_limit") or CHART_LIMIT)
     today_d = dt.date.fromisoformat(today)
-    floor = (today_d - dt.timedelta(days=90)).isoformat()
-    rows = conn.execute(
-        "SELECT r.rank, a.app_id, a.name, a.developer, a.genre, a.release_date, a.url, a.icon, "
-        "a.rating, a.rating_count "
-        "FROM ranks r JOIN apps a ON a.app_id = r.app_id "
-        "WHERE r.date=? AND r.country=? AND r.chart='free' AND r.genre_id=? AND r.rank<=? "
-        "AND ifnull(a.release_date, '')>=? "
-        "ORDER BY r.rank",
-        (today, country, OVERALL, limit, floor),
-    ).fetchall()
+    try:
+        ids = fetch_store_ids(country, OVERALL, "free")
+    except Exception as exc:
+        log(f"应用免费榜抓取失败，改用已保存的总榜: {exc}")
+        ids = [
+            r["app_id"]
+            for r in conn.execute(
+                "SELECT app_id FROM ranks "
+                "WHERE date=? AND country=? AND chart='free' AND genre_id=? ORDER BY rank",
+                (today, country, OVERALL),
+            )
+        ]
+    if not ids:
+        return []
+    known = {
+        r["app_id"]: r
+        for r in conn.execute(
+            f"SELECT app_id, name, developer, genre, release_date, url, icon, rating, rating_count "
+            f"FROM apps WHERE app_id IN ({','.join('?' * len(ids))})",
+            ids,
+        )
+    }
+    need = [i for i in ids if i not in known]
+    details = {}
+    if need:
+        try:
+            details = lookup_apps(country, need)
+        except Exception as exc:
+            log(f"应用免费榜详情失败: {exc}")
+    history = defaultdict(list)
+    for h in conn.execute(
+        "SELECT app_id, date, MIN(rank) AS rank FROM ranks "
+        f"WHERE country=? AND chart='free' AND genre_id=? AND app_id IN ({','.join('?' * len(ids))}) "
+        "GROUP BY app_id, date ORDER BY date",
+        (country, OVERALL, *ids),
+    ):
+        history[h["app_id"]].append([h["date"], h["rank"]])
     out = []
-    for r in rows:
-        if developer_blocked(r["developer"], excluded):
+    for aid in ids:
+        row = known.get(aid)
+        info = details.get(aid) or {}
+        genre_en = info.get("primaryGenreName") or (row["genre"] if row else "") or ""
+        genre = display_genre(genre_en, genres)
+        if genre == "游戏" or genre_en == "Games":
             continue
-        gid = EN_TO_GENRE.get(r["genre"] or "")
-        release = (r["release_date"] or "")[:10]
-        genre = genres.get(gid) if gid else ""
-        if not genre:
-            genre = {"Games": "游戏"}.get(r["genre"] or "", r["genre"] or "")
-        if genre == "游戏" or (r["genre"] or "") == "Games":
+        release = (info.get("releaseDate") or (row["release_date"] if row else "") or "")[:10]
+        name = info.get("trackName") or (row["name"] if row else "") or ""
+        if not name:
             continue
+        url = info.get("trackViewUrl") or (row["url"] if row else "") or f"https://apps.apple.com/{country}/app/id{aid}"
         out.append({
-            "app_id": r["app_id"],
-            "name": r["name"],
-            "developer": r["developer"],
+            "app_id": aid,
+            "name": name,
+            "developer": info.get("sellerName") or (row["developer"] if row else "") or "",
             "genre": genre,
-            "url": r["url"],
-            "icon": r["icon"],
-            "rank": r["rank"],
+            "url": url.split("?")[0],
+            "icon": info.get("artworkUrl100") or (row["icon"] if row else "") or "",
+            "rank": len(out) + 1,
             "release_date": release,
-            "age": (today_d - dt.date.fromisoformat(release)).days if release else None,
-            "rating": r["rating"],
-            "rating_count": r["rating_count"],
-            "free_history": [
-                [h["date"], h["rank"]] for h in conn.execute(
-                    "SELECT date, MIN(rank) AS rank FROM ranks "
-                    "WHERE country=? AND app_id=? AND chart='free' AND genre_id=? "
-                    "GROUP BY date ORDER BY date",
-                    (country, r["app_id"], OVERALL),
-                )
-            ],
+            "age": (today_d - dt.date.fromisoformat(release)).days if len(release) == 10 else None,
+            "rating": info.get("averageUserRating") if info else row["rating"],
+            "rating_count": info.get("userRatingCount") if info else row["rating_count"],
+            "free_history": history.get(aid, []),
         })
-    if out:
-        log(f"免费总榜新品 {len(out)} 个")
+    log(f"应用免费榜 {len(out)} 个（总榜 {len(ids)} 名去掉游戏）")
     return out
 
 
