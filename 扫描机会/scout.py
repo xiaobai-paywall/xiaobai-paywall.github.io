@@ -2065,7 +2065,7 @@ def removed_apps(conn, cfg, today):
 def overall_fresh(conn, cfg, today):
     """今天美国免费总榜前 200 里，上线不超过 90 天的产品。给页面单独一栏，方便打开商店体验。
 
-    不要求畅销榜和内购。大公司仍排除。
+    不要求畅销榜和内购。大公司和游戏不收。
     """
     if STORE != "ios":
         return []
@@ -2093,6 +2093,8 @@ def overall_fresh(conn, cfg, today):
         genre = genres.get(gid) if gid else ""
         if not genre:
             genre = {"Games": "游戏"}.get(r["genre"] or "", r["genre"] or "")
+        if genre == "游戏" or (r["genre"] or "") == "Games":
+            continue
         out.append({
             "app_id": r["app_id"],
             "name": r["name"],

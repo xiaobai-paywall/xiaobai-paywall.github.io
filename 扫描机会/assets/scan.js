@@ -630,7 +630,7 @@
 
   function renderFresh() {
     const btn = document.getElementById('scFreshOpen');
-    freshRows = !D || isGp() ? [] : (D.fresh_overall || []);
+    freshRows = !D || isGp() ? [] : (D.fresh_overall || []).filter((r) => r.genre !== '游戏' && r.genre !== 'Games');
     if (!btn) return;
     btn.hidden = isGp();
     const n = btn.querySelector('b');
