@@ -2088,11 +2088,9 @@ def display_genre(genre_en, genres):
 
 
 def overall_fresh(conn, cfg, today):
-    """美国应用免费榜：免费总榜去掉游戏后按原来的先后重排。
+    """美国应用免费榜里，上线不超过 90 天的新品。
 
-    苹果的应用免费榜就是总榜剔掉游戏。公开接口的免费总榜大约 210 名，
-    去掉游戏后通常一百七十名上下，到不了整 200。大公司留着，跟商店榜一致。
-    不要求畅销榜和内购，也不限上线天数。
+    榜单是免费总榜去掉游戏后的名次。大公司留着，不要求畅销榜和内购。
     """
     if STORE != "ios":
         return []
@@ -2137,6 +2135,7 @@ def overall_fresh(conn, cfg, today):
     ):
         history[h["app_id"]].append([h["date"], h["rank"]])
     out = []
+    place = 0
     for aid in ids:
         row = known.get(aid)
         info = details.get(aid) or {}
@@ -2144,9 +2143,13 @@ def overall_fresh(conn, cfg, today):
         genre = display_genre(genre_en, genres)
         if genre == "游戏" or genre_en == "Games":
             continue
+        place += 1
         release = (info.get("releaseDate") or (row["release_date"] if row else "") or "")[:10]
         name = info.get("trackName") or (row["name"] if row else "") or ""
-        if not name:
+        if not name or len(release) != 10:
+            continue
+        age = (today_d - dt.date.fromisoformat(release)).days
+        if age > 90:
             continue
         url = info.get("trackViewUrl") or (row["url"] if row else "") or f"https://apps.apple.com/{country}/app/id{aid}"
         out.append({
@@ -2156,14 +2159,14 @@ def overall_fresh(conn, cfg, today):
             "genre": genre,
             "url": url.split("?")[0],
             "icon": info.get("artworkUrl100") or (row["icon"] if row else "") or "",
-            "rank": len(out) + 1,
+            "rank": place,
             "release_date": release,
-            "age": (today_d - dt.date.fromisoformat(release)).days if len(release) == 10 else None,
+            "age": age,
             "rating": info.get("averageUserRating") if info else row["rating"],
             "rating_count": info.get("userRatingCount") if info else row["rating_count"],
             "free_history": history.get(aid, []),
         })
-    log(f"应用免费榜 {len(out)} 个（总榜 {len(ids)} 名去掉游戏）")
+    log(f"应用榜新品 {len(out)} 个（应用免费榜 {place} 名里，上线不超过 90 天）")
     return out
 
 
