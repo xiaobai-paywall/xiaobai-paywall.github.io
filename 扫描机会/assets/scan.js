@@ -549,28 +549,38 @@
     const rank = (r) => {
       if (abroad) {
         const b = r.best_grossing || {};
-        return [`${flagPre(b.c || '')}${esc(cname(b.c || ''))} 畅销 #${b.g ?? '—'}`, `${r.gross_countries || 1} 国上榜 · 最贵 ${money(r.max_price)}`];
+        return [`#${b.g ?? '—'}`, `${flagPre(b.c || '')}${esc(cname(b.c || ''))} · ${r.gross_countries || 1} 国上榜`];
       }
       const free = isCountry() ? r.c_free : r.free_rank;
-      return [`${isCountry() ? esc(cname(view)) : ''}畅销 #${r.grossing_rank}`, `${free != null ? `免费 #${free} · ` : ''}最贵 ${money(r.max_price)}`];
+      return [`#${r.grossing_rank}`, free != null ? `免费 #${free}` : ''];
     };
-    const dl = (r) => (abroad ? `${r.vol_countries || 0} 国有量 · 日下载 ≈ ${approxNum(r.global_dl || 0)}`
-      : isCountry() ? `${cname(view)}日下载 ≈ ${approxNum(r.est_downloads || 0)}`
-      : `${hasGlobal() ? '多国' : ''}日下载 ≈ ${approxNum(gdl(r) || 0)}`);
-    const badge = (r) => (r.solo ? `<span class="sc-solo">单国 · ${esc(cname(r.solo.c))}</span>` : r.in_us ? '<span class="sc-in-us">美国也在榜</span>' : '');
+    const dl = (r) => (abroad ? [approxNum(r.global_dl || 0), `${r.vol_countries || 0} 国有量`]
+      : isCountry() ? [approxNum(r.est_downloads || 0), cname(view)]
+      : [approxNum(gdl(r) || 0), hasGlobal() ? `${countryN()} 国合计` : '']);
+    const badge = (r) => (r.solo ? `<span class="sc-solo" title="同一分类畅销 #${r.solo.g}、免费 #${r.solo.f}">单国 · ${esc(cname(r.solo.c))}</span>` : r.in_us ? '<span class="sc-in-us">美国也在榜</span>' : '');
+    const grossHead = abroad ? '最好畅销' : isCountry() ? `${cname(view)}畅销 / 免费` : '畅销 / 免费';
+    const dlHead = abroad ? '多国日下载' : isCountry() ? `${cname(view)}日下载` : hasGlobal() ? '多国日下载' : '日下载';
     themeDlg.innerHTML = `<div class="sc-dh sc-pot-head">
         <div><b>${esc(g.name === NONE ? '未归类' : g.name)}</b><span>${rows.length} 个应用 · ${g.devs} 个开发者 · ${esc(scope)}${tag}</span></div>
         <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
       </div>
-      <div class="sc-dbody"><ul class="sc-pot-rows">${rows.map((r) => {
-        const [a, b] = rank(r);
-        return `<li><button type="button" class="sc-pot-row sc-theme-row" data-open="${esc(r.app_id)}">
-          <img src="${esc(r.icon)}" alt="" loading="lazy" />
-          <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre)} · 上线 ${r.age} 天</small>
-          <em>${dl(r)}${badge(r)}</em></span>
-          <span class="sc-pot-rank"><b>${a}</b><small>${b}</small></span>
-        </button></li>`;
-      }).join('')}</ul></div>`;
+      <div class="sc-dbody">
+        <div class="sc-tr sc-tr-h"><span>应用</span><span>分类</span><span>上线</span><span>${esc(grossHead)}</span><span>${esc(dlHead)}</span><span>最贵内购</span><span>得分</span></div>
+        ${rows.map((r) => {
+          const [ga, gb] = rank(r);
+          const [da, db] = dl(r);
+          const pi = priceInfo(r);
+          return `<button type="button" class="sc-tr" data-open="${esc(r.app_id)}">
+            <span class="sc-tr-app"><img src="${esc(r.icon)}" alt="" loading="lazy" /><span><b>${esc(r.name)}${badge(r)}</b><small>${esc(r.developer)}</small></span></span>
+            <span><span class="sc-tag"${r.genre_id ? ` style="--g:${genreColor(r.genre_id)}"` : ''}>${esc(r.genre)}</span></span>
+            <span><b>${r.age} 天</b><small>${esc((r.release_date || '').slice(2).replace(/-/g, '/'))}</small></span>
+            <span><b>${ga}</b><small>${gb}</small></span>
+            <span><b>${da}</b><small>${esc(db)}</small></span>
+            <span><b class="sc-price">${money(r.max_price)}</b><small>最低 ${money(r.min_price || r.max_price)} · ${pi.tiers} 档</small></span>
+            <span><span class="sc-score${r.score >= 110 ? '' : r.score >= 85 ? ' mid' : ' low'}">${(r.score || 0).toFixed(0)}</span></span>
+          </button>`;
+        }).join('')}
+      </div>`;
   }
 
   function openTheme(name) {
