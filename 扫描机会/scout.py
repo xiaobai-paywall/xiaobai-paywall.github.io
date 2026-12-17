@@ -27,6 +27,7 @@ import sqlite3
 import ssl
 import subprocess
 import sys
+import threading
 import time
 import tomllib
 import urllib.parse
@@ -49,8 +50,37 @@ UA = (
 CHARTS = {"free": "topfreeapplications", "grossing": "topgrossingapplications"}
 # 旧版 RSS 接口单次最多返回 100 条。美国分类免费榜、畅销榜要看到 150，改走商店接口（最多 200）
 CHART_LIMIT = 100
-# 美国商店编号。只用于补 RSS 给不到的分类榜名次
-STORE_FRONTS = {"us": "143441-1,29"}
+# 商店编号。超过 100 名时用，必须和请求里的 cc= 一起带，否则接口仍返回美国榜。
+# 每个值都对过：返回的 storeFront 等于编号本身，免费总榜大约 200 名。
+STORE_FRONTS = {
+    "us": "143441-1,29",
+    "gb": "143444-2,29",
+    "de": "143443-4,29",
+    "fr": "143442-3,29",
+    "it": "143450-7,29",
+    "es": "143454-8,29",
+    "nl": "143452-10,29",
+    "pl": "143478-20,29",
+    "ca": "143455-6,29",
+    "au": "143460-27,29",
+    "jp": "143462-1,29",
+    "kr": "143466-13,29",
+    "tw": "143470-18,29",
+    "id": "143476-2,29",
+    "ph": "143474-2,29",
+    "vn": "143471-2,29",
+    "th": "143475-35,29",
+    "my": "143473-2,29",
+    "in": "143467-2,29",
+    "tr": "143480-25,29",
+    "sa": "143479-2,29",
+    "br": "143503-15,29",
+    "mx": "143468-28,29",
+    "co": "143501-28,29",
+    "ru": "143469-16,29",
+}
+# 商店接口比 RSS 重，同时最多 3 个，减少 403
+STORE_API_SLOTS = threading.Semaphore(3)
 # 商店接口里两种榜的编号。27 免费，38 畅销。前 100 名和 RSS 一致
 POP_IDS = {"free": "27", "grossing": "38"}
 HISTORY_DAYS = 30
@@ -149,6 +179,11 @@ def open_db():
             cat_rank INTEGER, overall_rank INTEGER,
             PRIMARY KEY (date, country, chart, genre_id, app_id)
         );
+        CREATE TABLE IF NOT EXISTS solo (
+            date TEXT, country TEXT, app_id TEXT, genre_id TEXT,
+            free_rank INTEGER, grossing_rank INTEGER,
+            PRIMARY KEY (date, country, app_id, genre_id)
+        );
         CREATE TABLE IF NOT EXISTS delisted (
             app_id TEXT PRIMARY KEY, name TEXT, developer TEXT, genre TEXT,
             url TEXT, icon TEXT, last_seen TEXT, days_on INTEGER,
@@ -168,18 +203,58 @@ def open_db():
 
 # ---------- 抓取 ----------
 
+def genre_tier(cfg, genre_id):
+    """分类档位：deep / mid / shallow。没写进分档的按深档，避免少扫。"""
+    tiers = ((cfg.get("scan") or {}).get("tier") or {})
+    gid = str(genre_id)
+    for name in ("deep", "mid", "shallow"):
+        if gid in {str(x) for x in (tiers.get(name) or [])}:
+            return name
+    return "deep"
+
+
+def market_tier(cfg, country):
+    """us / big / rest。大市场名单在 [global].big_markets。"""
+    if country == (cfg.get("country") or "us"):
+        return "us"
+    big = {str(x) for x in ((cfg.get("global") or {}).get("big_markets") or [])}
+    return "big" if country in big else "rest"
+
+
+def chart_depth(cfg, country, genre_id):
+    """这个国家、这个榜收到第几名。免费榜和畅销榜同一深度，总榜单独配。"""
+    if STORE != "ios":
+        return CHART_LIMIT
+    depths = (((cfg.get("scan") or {}).get("depth") or {}).get(market_tier(cfg, country)) or {})
+    if str(genre_id) == str(OVERALL):
+        return int(depths.get("overall") or (cfg.get("filter") or {}).get("overall_limit") or 200)
+    kind = genre_tier(cfg, genre_id)
+    if kind in depths:
+        return max(1, min(int(depths[kind]), 200))
+    return CHART_LIMIT
+
+
+def us_genre_depth_map(cfg):
+    """页面上要标出的例外：美国深度不是深档的分类。"""
+    us = (((cfg.get("scan") or {}).get("depth") or {}).get("us") or {})
+    headline = int(us.get("deep") or 200)
+    out = {}
+    for gid in (cfg.get("genres") or {}):
+        n = chart_depth(cfg, cfg.get("country") or "us", gid)
+        if n != headline:
+            out[str(gid)] = n
+    return out
+
+
 def us_list_limit(cfg, chart, genre_id=None):
-    """美国分类免费榜、畅销榜收到多少名。商业价值低的分类用 genre_depth，其余用 150。
+    """美国分类榜深度。不指定分类时返回深档深度，给页面文案当头条数字。
     Google Play 两个榜用 CHART_LIMIT。"""
     if STORE != "ios":
         return CHART_LIMIT
-    depths = (cfg.get("filter") or {}).get("genre_depth") or {}
-    depths = {str(k): v for k, v in depths.items() if str(k).isdigit()}
-    if genre_id and str(genre_id) in depths:
-        return max(1, min(int(depths[str(genre_id)]), 200))
-    key = "us_free_limit" if chart == "free" else "us_grossing_limit"
-    n = int(cfg.get("filter", {}).get(key) or CHART_LIMIT)
-    return max(CHART_LIMIT, min(n, 200))
+    if genre_id:
+        return chart_depth(cfg, cfg.get("country") or "us", genre_id)
+    us = (((cfg.get("scan") or {}).get("depth") or {}).get("us") or {})
+    return int(us.get("deep") or (cfg.get("filter") or {}).get("us_free_limit") or 200)
 
 
 def grossing_limit(cfg):
@@ -246,37 +321,37 @@ def developer_blocked(name, excluded):
     return any(re.search(rf"(^|[^a-z]){w}([^a-z]|$)", n) for w in ("apple", "sony", "uber", "ibm", "nba"))
 
 
-def fetch_store_ids(country, genre_id, chart):
-    """商店榜的全部 id，不按名次截断。美国免费总榜大约 210 个，比配置里的 200 略长。"""
+def load_store_board(country, genre_id, chart):
+    """商店榜。cc 和店面编号必须一起带，只带编号时接口仍返回美国榜。"""
     front = STORE_FRONTS.get(country)
     pop = POP_IDS.get(chart)
     if not front or not pop:
         raise RuntimeError(f"没有 {country} {chart} 的商店榜")
     url = (
         "https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewTop"
-        f"?genreId={genre_id}&popId={pop}&dataOnly=true"
+        f"?cc={country}&genreId={genre_id}&popId={pop}&dataOnly=true"
     )
-    data = json.loads(http_get(url, headers={"X-Apple-Store-Front": front}))
+    with STORE_API_SLOTS:
+        data = json.loads(http_get(url, headers={"X-Apple-Store-Front": front}))
     page = data["pageData"]["segmentedControl"]["segments"][0]["pageData"]
+    got = str((page.get("metricsBase") or {}).get("storeFront") or "")
+    expect = front.split("-", 1)[0]
+    if got and got != expect:
+        raise RuntimeError(f"商店返回了 {got}，不是 {country} 的 {expect}")
     board = next(c for c in page["topCharts"] if str(c.get("id")) == pop)
+    return board, data.get("storePlatformData", {}).get("lockup", {}).get("results", {})
+
+
+def fetch_store_ids(country, genre_id, chart):
+    """商店榜的全部 id，不按名次截断。美国免费总榜大约 210 个，比配置里的 200 略长。"""
+    board, _lock = load_store_board(country, genre_id, chart)
     return [str(i) for i in board["adamIds"]]
 
 
 def fetch_store_chart(country, genre_id, chart, limit):
-    """App Store 商店接口的分类榜。公开 RSS 最多 100 名，这个接口给到 200，前 100 和 RSS 一致。"""
-    front = STORE_FRONTS.get(country)
-    pop = POP_IDS.get(chart)
-    if not front or not pop:
-        raise RuntimeError(f"没有 {country} {chart} 的商店榜")
-    url = (
-        "https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewTop"
-        f"?genreId={genre_id}&popId={pop}&dataOnly=true"
-    )
-    data = json.loads(http_get(url, headers={"X-Apple-Store-Front": front}))
-    page = data["pageData"]["segmentedControl"]["segments"][0]["pageData"]
-    board = next(c for c in page["topCharts"] if str(c.get("id")) == pop)
+    """App Store 商店接口的分类榜。公开 RSS 最多 100 名，这个接口给到 200，前 100 名和 RSS 一致。"""
+    board, lock = load_store_board(country, genre_id, chart)
     ids = [str(i) for i in board["adamIds"][:limit]]
-    lock = data.get("storePlatformData", {}).get("lockup", {}).get("results", {})
     apps = []
     for aid in ids:
         info = lock.get(aid, {})
@@ -539,11 +614,8 @@ def run_fetch(conn, cfg, today):
     for gid, gname in [(OVERALL, "全部应用"), *genres.items()]:
         for chart in CHARTS:
             try:
-                # 美国总榜收到 overall_limit（目前 200）。分类榜按价值用 150 或 50。
-                if gid == OVERALL:
-                    limit = int((cfg.get("filter") or {}).get("overall_limit") or CHART_LIMIT)
-                else:
-                    limit = us_list_limit(cfg, chart, gid)
+                # 美国按分类分档：深 200、中 150、浅 50，总榜 200。
+                limit = chart_depth(cfg, country, gid)
                 apps = fetch_chart(country, gid, chart, limit)
             except Exception as exc:
                 log(f"榜单抓取失败 {gname}/{chart}: {exc}")
@@ -639,13 +711,17 @@ def run_fetch_global(conn, cfg, today):
         return
     genres = cfg["genres"]
     cutoff = release_floor(cfg, today)
-    tasks = [(c, gid, chart) for c in countries for gid in [OVERALL, *genres] for chart in CHARTS]
+    tasks = [
+        (c, gid, chart, chart_depth(cfg, c, gid))
+        for c in countries for gid in [OVERALL, *genres] for chart in CHARTS
+    ]
 
     def worker(task):
+        c, gid, chart, limit = task
         try:
-            return task, fetch_chart(*task)
+            return (c, gid, chart), fetch_chart(c, gid, chart, limit)
         except Exception as exc:
-            return task, exc
+            return (c, gid, chart), exc
 
     started = time.time()
     charts, failed = defaultdict(dict), defaultdict(int)
@@ -657,6 +733,7 @@ def run_fetch_global(conn, cfg, today):
                 charts[c][(gid, chart)] = apps
 
     stored = 0
+    solo_n = 0
     for c in countries:
         got = charts.get(c)
         if not got:
@@ -675,10 +752,14 @@ def run_fetch_global(conn, cfg, today):
         mem.close()
 
         rows = {}
+        # 同一分类里免费、畅销各是多少名。单国入口要求两边都在同一分类。
+        both = {}
         for (gid, chart), apps in got.items():
             if gid == OVERALL:
                 continue
             for i, a in enumerate(apps, 1):
+                slot = both.setdefault((a["app_id"], gid), {})
+                slot[chart] = i
                 if a["release_date"] and a["release_date"] < cutoff:
                     continue
                 r = rows.setdefault(a["app_id"], {"genre": gid, "free": None, "eq": None, "gross": None})
@@ -688,6 +769,16 @@ def run_fetch_global(conn, cfg, today):
                         r.update(genre=gid, free=i, eq=eq)
                 elif r["gross"] is None or i < r["gross"]:
                     r["gross"] = i
+        free_max = int(g.get("solo_free") or 100)
+        gross_max = int(g.get("solo_grossing") or 30)
+        solo_rows = [
+            (today, c, app_id, gid, slot["free"], slot["grossing"])
+            for (app_id, gid), slot in both.items()
+            if slot.get("free") and slot.get("grossing") and slot["free"] <= free_max and slot["grossing"] <= gross_max
+        ]
+        conn.execute("DELETE FROM solo WHERE date=? AND country=?", (today, c))
+        conn.executemany("INSERT OR REPLACE INTO solo VALUES (?,?,?,?,?,?)", solo_rows)
+        solo_n += len(solo_rows)
         conn.executemany(
             "INSERT OR REPLACE INTO granks VALUES (?,?,?,?,?,?,?)",
             [(today, c, app_id, r["genre"], r["free"], r["eq"], r["gross"]) for app_id, r in rows.items()],
@@ -696,7 +787,7 @@ def run_fetch_global(conn, cfg, today):
     conn.commit()
     miss = "，".join(f"{c} 失败 {n} 个" for c, n in failed.items())
     log(f"多国家 {len(charts)}/{len(countries)} 国，榜单 {len(tasks) - sum(failed.values())}/{len(tasks)} 个，"
-        f"新品排名 {stored} 条，用时 {time.time() - started:.0f} 秒{'（' + miss + '）' if miss else ''}")
+        f"新品排名 {stored} 条，单国主战场 {solo_n} 条，用时 {time.time() - started:.0f} 秒{'（' + miss + '）' if miss else ''}")
 
 
 def abroad_stats(conn, cfg, today, est_downloads):
@@ -712,16 +803,30 @@ def abroad_stats(conn, cfg, today, est_downloads):
     return out
 
 
-def overseas_ids(cfg, abroad, skip):
-    """海外机会：不在美国名单里，但多个国家有量、多个国家进了畅销榜。"""
+def overseas_ids(cfg, abroad, skip, solo=()):
+    """海外机会：铺开到多国，或者只在一国同一分类畅销很靠前。"""
     g = cfg.get("global", {})
     g_min, need_vol, need_gross = g.get("min_country_downloads", 300), g.get("overseas_min_countries", 3), g.get("overseas_min_grossing", 2)
-    return [
+    spread = [
         a for a, rows in abroad.items()
         if a not in skip
         and sum(1 for x in rows if x["dl"] >= g_min) >= need_vol
         and sum(1 for x in rows if x["g"]) >= need_gross
     ]
+    extra = [a for a in solo if a not in skip and a not in spread]
+    return [*spread, *extra]
+
+
+def load_solo(conn, today):
+    """每个应用只留畅销名次最好的那一个单国入口。"""
+    best = {}
+    for r in conn.execute(
+        "SELECT app_id, country, genre_id, free_rank, grossing_rank FROM solo WHERE date=?", (today,)
+    ):
+        cur = best.get(r["app_id"])
+        if cur is None or r["grossing_rank"] < cur["grossing_rank"]:
+            best[r["app_id"]] = r
+    return best
 
 
 def country_ids(cfg, abroad):
@@ -742,7 +847,10 @@ def run_fetch_overseas(conn, cfg, today):
     country = cfg["country"]
     abroad = abroad_stats(conn, cfg, today, us_download_model(conn, cfg, today))
     us_ranked = {r["app_id"] for r in conn.execute("SELECT DISTINCT app_id FROM ranks WHERE date=? AND country=?", (today, country))}
-    ids = list(dict.fromkeys([*overseas_ids(cfg, abroad, set()), *country_ids(cfg, abroad)]))
+    ids = list(dict.fromkeys([
+        *overseas_ids(cfg, abroad, set(), load_solo(conn, today)),
+        *country_ids(cfg, abroad),
+    ]))
     known = {r["app_id"] for r in conn.execute(
         f"SELECT app_id FROM apps WHERE app_id IN ({','.join('?' * len(ids))})", ids)} if ids else set()
     new = [a for a in ids if a not in known]
@@ -911,7 +1019,7 @@ def fit_scale(conn, country, chart, genres, today):
     b = num / den if den else 1.2
     a = {g: sum(y - b * x for x, y in v) / len(v) for g, v in pairs.items()}
     fallback = (max(a.values()) if a else math.log(50)) + math.log(1.5)
-    # 总榜只有前 100，分类名次超过样本里的最大名次就是外推，误差可能差一个数量级
+    # 分类名次超过样本里的最大名次就是外推，误差可能差一个数量级
     max_k = {g: round(math.exp(max(x for x, _ in v))) for g, v in pairs.items()}
     return {"b": b, "a": a, "fitted": set(a), "fallback": fallback, "max_k": max_k,
             "samples": sum(len(v) for v in pairs.values())}
@@ -1846,10 +1954,19 @@ def abroad_lists(conn, cfg, today, abroad, results, summaries, us_row):
         }
         return cards[app_id]
 
-    overseas_list = sorted(
-        (c for c in map(card, overseas_ids(cfg, abroad, set(in_us))) if c and c["best_grossing"]),
-        key=lambda x: x["score"], reverse=True,
-    )
+    solo = load_solo(conn, today)
+    spread = set(overseas_ids(cfg, abroad, set(in_us)))
+    wanted = list(dict.fromkeys([*spread, *(a for a in solo if a not in in_us)]))
+    overseas_list = []
+    for app_id in wanted:
+        item = card(app_id)
+        if not item or not item["best_grossing"]:
+            continue
+        if app_id not in spread and app_id in solo:
+            s = solo[app_id]
+            item["solo"] = {"c": s["country"], "f": s["free_rank"], "g": s["grossing_rank"]}
+        overseas_list.append(item)
+    overseas_list.sort(key=lambda x: x["score"], reverse=True)
 
     by_country = defaultdict(list)
     for app_id in country_ids(cfg, abroad):
@@ -1903,6 +2020,8 @@ def published_filter(cfg, today):
         filt.pop("us_free_limit", None)
         filt.pop("us_grossing_limit", None)
         filt.pop("genre_depth", None)
+    elif cfg.get("scan"):
+        filt["genre_depth"] = us_genre_depth_map(cfg)
     return filt
 
 
@@ -2203,6 +2322,8 @@ def write_latest(conn, results, model, cfg, today, removed=None, fresh=None):
             "min_country_downloads": gcfg.get("min_country_downloads", 300),
             "overseas_min_countries": gcfg.get("overseas_min_countries", 3),
             "overseas_min_grossing": gcfg.get("overseas_min_grossing", 2),
+            "solo_free": gcfg.get("solo_free", 100),
+            "solo_grossing": gcfg.get("solo_grossing", 30),
         } if STORE == "ios" and gcfg.get("countries") else None,
         "top": top,
         "top_rule": top_rule,

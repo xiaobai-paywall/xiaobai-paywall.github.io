@@ -11,7 +11,7 @@
   const storeName = () => STORE_NAMES[store];
   const limit = () => D.chart_limit || 100;
   const overallLimit = () => (D && D.overall_limit) || limit();
-  // 美国分类免费榜、畅销榜可以比总榜和海外榜更长（目前都是 150）
+  // 美国分类榜按档位：深 200、中 150、浅 50。总榜各国都是 200。
   const freeLimit = () => (D && D.free_limit) || limit();
   const depthNote = () => {
     const map = (D && D.filter && D.filter.genre_depth) || {};
@@ -56,7 +56,7 @@
   const COUNTRY_NAMES = {
     us: '美国', gb: '英国', de: '德国', fr: '法国', it: '意大利', es: '西班牙', nl: '荷兰', pl: '波兰', ca: '加拿大', au: '澳大利亚',
     jp: '日本', kr: '韩国', tw: '台湾', id: '印尼', ph: '菲律宾', vn: '越南', th: '泰国', my: '马来西亚',
-    in: '印度', tr: '土耳其', sa: '沙特', br: '巴西', mx: '墨西哥', co: '哥伦比亚',
+    in: '印度', tr: '土耳其', sa: '沙特', br: '巴西', ru: '俄罗斯', mx: '墨西哥', co: '哥伦比亚',
   };
   const flag = (c) => String.fromCodePoint(...[...c.toUpperCase()].map((ch) => 0x1f1a5 + ch.charCodeAt(0)));
   const cname = (c) => COUNTRY_NAMES[c] || c.toUpperCase();
@@ -345,9 +345,9 @@
         <b>变现效率</b>：免费榜名次 ÷ 畅销榜名次，只和同一分类里同时上了两个榜的应用比，分「前 x%」（前 30%）、「中游」、「靠后」（后 30%）三档，名次和百分比越小越好；表格里的圆点是名次位置，最左是本分类第 1 名（${effWin()}）。${hasGlobal() ? `美国榜里的变现效率合并了各国：每个国家各算一次这个比值，按各国估算日下载加权平均，在某国有下载却没进畅销榜按第 ${limit() + 1} 名算，所以海外下载多、但海外不赚钱的会被拉低；比较对象还是美国这个分类同时上两个榜的应用，上线早于 ${D.filter.min_release_date || (D.filter.max_age_days + ' 天前')} 的老应用没有各国数据，只用美国的值。` : ''}
         这是粗略排序：假设下载和收入随名次下降的速度差不多，没有真实收入校准，只用来排序，不参与筛选；能确定的付费信号是「进了本分类畅销榜前 ${grossLimit()}」和「有付费内购」。<br />
         ${hasGlobal() ? `<b>全球畅销</b>：列表里「N 国畅销前 10」是这个产品在几个国家进了分类畅销榜前 10，说明产品本身在赚钱，也参与综合得分；鼠标放上去看各国名次。<br />` : ''}<b>分类体量</b>（只在详情里显示）：本分类畅销第 1 名大约排畅销总榜第几（近 14 天实测）：前 5 为「大」，6–25 为「中」，26–${overallLimit()} 为「小」，进不了总榜前 ${overallLimit()} 为「很小」。同样是分类第 10 名，体量大的分类收入可能高几十倍；只说明分类大小，不换算单个应用的收入。<br />
-        ${hasGlobal() ? `<b>多国</b>：另外抓 ${D.global.countries.length} 个国家各分类的免费榜和畅销榜，用同一套方法按各国榜单名次换算日下载，再乘各国的体量系数；估算日下载 ≥ ${volMin()} 的国家算「有量」。
+        ${hasGlobal() ? `<b>多国</b>：另外抓 ${D.global.countries.length} 个国家。总榜前 200；日本、英国、德国、法国、加拿大、澳大利亚、韩国、俄罗斯、巴西的深档分类前 150，其余国家分类前 100，浅档分类各国前 50。用同一套方法按名次换算日下载，再乘各国的体量系数；估算日下载 ≥ ${volMin()} 的国家算「有量」。
         美国下载不够 ${D.filter.min_daily_downloads.toLocaleString()}、但 ${D.global.overseas_min_countries} 个以上国家有量且合计够了的，也进美国榜。
-        <b>其他海外榜</b>：不在美国榜里，但 ${D.global.overseas_min_countries} 个以上国家有量、${D.global.overseas_min_grossing} 个以上国家进了分类畅销榜，美国商店能查到价格大于 0 的内购。各国数字误差比美国大，适合比较哪个国家强，不适合当精确数字。<br />` : ''}
+        <b>其他海外榜</b>：不在美国榜里，满足下面任一：${D.global.overseas_min_countries} 个以上国家有量、${D.global.overseas_min_grossing} 个以上国家进了分类畅销榜；或者只在一个国家，同一分类畅销榜前 ${D.global.solo_grossing || 30}、免费榜前 ${D.global.solo_free || 100}（标「单国」）。美国商店能查到价格大于 0 的内购。各国数字误差比美国大，适合比较哪个国家强，不适合当精确数字。<br />` : ''}
         ${isGp()
           ? `<b>日均新增安装</b>：Google Play 公布了每个应用的累计安装数，每天记一次，和近 7 天里最早的一次相减再除以天数，是实测值。
         刚开始记录、还没有更早的数时，先用「累计安装 ÷ 上线天数」，标「上线以来日均」，新品增长快时会低估。`
@@ -517,7 +517,7 @@
       const bc = D.by_country || {};
       const cs = D.global.countries.filter((c) => (bc[c] || []).length).sort((a, b) => bc[b].length - bc[a].length);
       views.innerHTML = [['us', '美国榜', candidates().length, `已经进了美国分类榜（免费榜和畅销榜都上了）的新应用，下载量是美国等 ${countryN()} 个主流国家的合计`],
-        ['abroad', '其他海外榜', (D.overseas || []).length, `美国还没上榜，但在 ${D.global.overseas_min_countries} 个以上其他国家有下载、${D.global.overseas_min_grossing} 个以上国家进了畅销榜的新应用`]]
+        ['abroad', '其他海外榜', (D.overseas || []).length, `美国还没上榜。要么在 ${D.global.overseas_min_countries} 个以上国家有下载、${D.global.overseas_min_grossing} 个以上国家进了畅销榜，要么只在一国同一分类畅销榜前 ${D.global.solo_grossing || 30}`]]
         .map(([v, t, n, tip]) => `<button class="sc-view${view === v ? ' active' : ''}" data-view="${v}" title="${esc(tip)}">${t}<small>${n}</small></button>`).join('') +
         dropdown('country', '', cs.map((c) => ({ v: c, t: `${flagIcon(c)}${esc(cname(c))}`, n: bc[c].length })), isCountry() ? view : '',
           `sc-view${isCountry() ? ' active' : ''}`, '按国家看', `按这个国家的分类榜看：同时进了免费榜和畅销榜、估算日下载 ≥ ${volMin()}；应用信息和内购价格统一取美国商店`);
@@ -568,7 +568,7 @@
     const b = r.best_grossing;
     const lvl = r.score >= 110 ? '' : r.score >= 85 ? ' mid' : ' low';
     return `<tr data-id="${r.app_id}" tabindex="0" aria-label="${esc(r.name)}，打开详情">
-      <td data-l="应用"><div class="sc-app"><img src="${esc(r.icon)}" alt="" loading="lazy" /><div><div class="nm" title="${esc(r.name)}">${esc(r.name)}</div><div class="cd" title="${esc(r.developer)}">${esc(r.developer)}</div></div></div></td>
+      <td data-l="应用"><div class="sc-app"><img src="${esc(r.icon)}" alt="" loading="lazy" /><div><div class="nm" title="${esc(r.name)}">${esc(r.name)}${r.solo ? `<span class="sc-solo" title="同一分类畅销 #${r.solo.g}、免费 #${r.solo.f}">单国 · ${esc(cname(r.solo.c))}</span>` : ''}</div><div class="cd" title="${esc(r.developer)}">${esc(r.developer)}</div></div></div></td>
       <td class="l" data-l="分类"><span class="sc-tag"${r.genre_id ? ` style="--g:${genreColor(r.genre_id)}"` : ''}>${esc(r.genre)}</span>${r.theme ? `<span class="sc-sm sc-theme-of">${esc(r.theme)}</span>` : ''}</td>
       <td data-l="上线">${r.age} 天<span class="sc-sm">${r.release_date.slice(2).replace(/-/g, '/')}</span></td>
       <td data-l="${scopeDl()}"><b>${approxNum(r.global_dl)}</b><span class="sc-sm">${r.vol_countries} 国有量</span></td>
@@ -925,7 +925,7 @@
     dlg.innerHTML = `
       <div class="sc-dh">
         <img src="${esc(r.icon)}" alt="" />
-        <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag"${r.genre_id ? ` style="--g:${genreColor(r.genre_id)}"` : ''}>${esc(r.genre)}</span>${(D.overseas || []).includes(r) ? '<span class="sc-loose">其他海外榜</span>' : ''}${r.theme ? `<span class="sc-dh-theme" title="${esc(r.theme)}">${esc(r.theme)}</span>` : ''}</p></div>
+        <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag"${r.genre_id ? ` style="--g:${genreColor(r.genre_id)}"` : ''}>${esc(r.genre)}</span>${(D.overseas || []).includes(r) ? '<span class="sc-loose">其他海外榜</span>' : ''}${r.solo ? `<span class="sc-solo" title="同一分类畅销 #${r.solo.g}、免费 #${r.solo.f}">单国 · ${esc(cname(r.solo.c))}</span>` : ''}${r.theme ? `<span class="sc-dh-theme" title="${esc(r.theme)}">${esc(r.theme)}</span>` : ''}</p></div>
         <button class="dlg-x" data-close aria-label="关闭">×</button>
       </div>
       <div class="sc-dbody">
