@@ -87,7 +87,22 @@
     return BIG_WORDS.some((w) => new RegExp(`(^|[^a-z])${w}([^a-z]|$)`).test(n));
   };
   const candidates = () => (D.items || []).filter((r) => !staleHeld(r) && !developerBlocked(r.developer));
-  const list = () => (!hasGlobal() || view === 'us' ? candidates() : view === 'abroad' ? (D.overseas || []).filter((r) => !developerBlocked(r.developer)) : countryRows(view).filter((r) => !developerBlocked(r.developer)));
+  // 没进美国名单的海外应用：其他海外榜，加上各国名单里美国没有的。海外功能聚合用它
+  const abroadPool = () => {
+    const us = new Set((D.items || []).map((r) => r.app_id));
+    const seen = new Map();
+    (D.overseas || []).forEach((r) => seen.set(r.app_id, r));
+    Object.values(D.by_country || {}).forEach((rows) => rows.forEach((x) => {
+      if (us.has(x.id) || seen.has(x.id)) return;
+      const r = (D.app_info || {})[x.id];
+      if (r && r.best_grossing) seen.set(x.id, r);
+    }));
+    return [...seen.values()].filter((r) => !developerBlocked(r.developer));
+  };
+  // 海外视图选了某个功能时，表格也按整个海外池列出，和功能卡上的数量对得上
+  const list = () => (!hasGlobal() || view === 'us' ? candidates()
+    : view === 'abroad' ? (ui.theme !== 'all' ? abroadPool() : (D.overseas || []).filter((r) => !developerBlocked(r.developer)))
+    : countryRows(view).filter((r) => !developerBlocked(r.developer)));
   const volMin = () => (D.global ? D.global.min_country_downloads : 300);
   const AGES = [['all', '全部'], ['90', '90 天内'], ['180', '180 天内'], ['365', '一年内']];
   const DLS = [['all', '全部'], ['3000', '≥ 3000'], ['5000', '≥ 5000']];
@@ -431,19 +446,41 @@
   const NONE = '__none';
   let themesOpen = false;
 
+  // 功能聚合跟着视图：美国榜看美国候选，其他海外榜看没进美国名单的海外应用，某个国家看这个国家的名单
+  const themeSource = () => (!hasGlobal() || view === 'us' ? candidates() : view === 'abroad' ? abroadPool() : list());
+  const usThemes = () => new Set(candidates().map((r) => r.theme).filter(Boolean));
+
   function themeGroups() {
     const map = {};
-    candidates().forEach((r) => { (map[r.theme || NONE] ||= []).push(r); });
-    return Object.entries(map).map(([name, apps]) => ({
-      name, apps,
-      devs: new Set(apps.map((r) => r.developer)).size,
-      genres: [...new Set(apps.map((r) => r.genre))],
-      best: Math.min(...apps.map((r) => r.grossing_rank)),
-      freeBest: Math.min(...apps.map((r) => r.free_rank).filter((n) => n != null)),
-      lo: Math.min(...apps.map((r) => r.min_price || r.max_price)),
-      hi: Math.max(...apps.map((r) => r.max_price)),
-      rising: apps.filter((r) => r.trend && (r.trend.new || r.trend.delta > 0)).length,
-    })).sort((a, b) => b.devs - a.devs || a.best - b.best);
+    themeSource().forEach((r) => { (map[r.theme || NONE] ||= []).push(r); });
+    const abroad = hasGlobal() && view === 'abroad';
+    // 海外池里每个应用取它最好的畅销国家；按国家看时名次就是这个国家的
+    const grossOf = (r) => (abroad ? r.best_grossing : { c: isCountry() ? view : 'us', g: r.grossing_rank });
+    const freeOf = (r) => (abroad
+      ? (r.countries || []).filter((x) => x.f).reduce((m, x) => (!m || x.f < m.f ? { c: x.c, f: x.f } : m), null)
+      : { c: isCountry() ? view : 'us', f: isCountry() ? r.c_free : r.free_rank });
+    const inUs = usThemes();
+    return Object.entries(map).map(([name, apps]) => {
+      const gross = apps.map(grossOf).filter((x) => x && x.g).sort((a, b) => a.g - b.g)[0] || null;
+      const free = apps.map(freeOf).filter((x) => x && x.f).sort((a, b) => a.f - b.f)[0] || null;
+      const lead = {};
+      if (abroad) apps.forEach((r) => { if (r.best_grossing) lead[r.best_grossing.c] = (lead[r.best_grossing.c] || 0) + 1; });
+      const top = Object.entries(lead).sort((a, b) => b[1] - a[1])[0];
+      return {
+        name, apps,
+        devs: new Set(apps.map((r) => r.developer)).size,
+        genres: [...new Set(apps.map((r) => r.genre))],
+        best: gross ? gross.g : 9999,
+        bestC: gross ? gross.c : '',
+        freeBest: free ? free.f : Infinity,
+        freeC: free ? free.c : '',
+        lo: Math.min(...apps.map((r) => r.min_price || r.max_price)),
+        hi: Math.max(...apps.map((r) => r.max_price)),
+        rising: apps.filter((r) => r.trend && (r.trend.new || r.trend.delta > 0)).length,
+        lead: top ? { c: top[0], n: top[1] } : null,
+        inUs: name !== NONE && inUs.has(name),
+      };
+    }).sort((a, b) => b.devs - a.devs || a.best - b.best);
   }
 
   function renderThemes() {
@@ -455,23 +492,41 @@
     const none = all.find((g) => g.name === NONE);
     const shown = themesOpen ? multi : multi.slice(0, THEME_PREVIEW);
     const chip = (g, label) => `<button class="sc-chip${ui.theme === g.name ? ' active' : ''}" data-theme="${esc(g.name)}">${esc(label || g.name)}<small>${g.apps.length}</small></button>`;
+    const usView = !hasGlobal() || view === 'us';
+    const abroad = hasGlobal() && view === 'abroad';
+    const where = (c) => (!c ? '' : c === 'tw' ? 'TW ' : flagPre(c));
+    const title = usView ? '功能聚合' : abroad ? '海外功能聚合' : `${cname(view)}功能聚合`;
+    const sub = usView ? '同一功能有多个开发者都进了畅销榜，说明需求已被验证、可以复制'
+      : abroad ? '没进美国名单的海外应用，同一功能有多个开发者在海外进了畅销榜。标「美国还没有」的是美国候选里还空着的方向'
+      : `${cname(view)}分类榜上同时进了免费榜和畅销榜的应用，按功能归在一起`;
+    const usTag = (g) => (usView || g.name === NONE ? ''
+      : g.inUs ? '<span class="sc-us-has" title="美国候选里也有这个功能">美国已有</span>'
+      : '<span class="sc-us-gap" title="美国候选里还没有这个功能">美国还没有</span>');
+    const foot = (g) => {
+      const parts = [];
+      if (!usView) parts.push(usTag(g));
+      if (abroad && g.lead) parts.push(`<span title="这组里最好畅销榜所在国家最多的是哪里">主要在 ${esc(cname(g.lead.c))}${g.lead.n > 1 ? ` ${g.lead.n} 个` : ''}</span>`);
+      else parts.push(`<span title="${esc(g.genres.join('、'))}">${g.genres.length > 2 ? `跨 ${g.genres.length} 个分类` : esc(g.genres.join('、'))}</span>`);
+      if (g.rising) parts.push(`<span class="up">${g.rising} 个在上升</span>`);
+      return parts.filter(Boolean).join(' · ');
+    };
     box.innerHTML = `
       <div class="sc-top-h">
-        <div><b>功能聚合</b><span>同一功能有多个开发者都进了畅销榜，说明需求已被验证、可以复制</span></div>
+        <div><b>${esc(title)}</b><span>${esc(sub)}</span></div>
         <em title="关键词在 扫描机会/config.toml 的 [[themes]] 里改，个别分错的在 [theme_assign] 里指定">按名称、简介和功能标签的关键词归类</em>
       </div>
-      <div class="sc-theme-list">${shown.map((g) => `
+      <div class="sc-theme-list">${shown.length ? shown.map((g) => `
         <article class="sc-theme${ui.theme === g.name ? ' active' : ''}" data-theme="${esc(g.name)}" tabindex="0" aria-pressed="${ui.theme === g.name}">
           <div class="sc-theme-h"><b>${esc(g.name)}</b>${g.devs >= 3 ? '<span class="sc-copy hi" title="3 个以上不同开发者的新品都进了畅销榜">可复制</span>' : '<span class="sc-copy" title="2 个不同开发者的新品进了畅销榜">有苗头</span>'}</div>
           <dl class="sc-theme-stats">
             <div><dt>App</dt><dd>${g.apps.length}</dd></div>
-            <div title="这组里分类免费榜最靠前的名次"><dt>免费榜</dt><dd>${Number.isFinite(g.freeBest) ? `#${g.freeBest}` : '—'}</dd></div>
-            <div><dt>畅销最好</dt><dd>#${g.best}</dd></div>
+            <div title="这组里分类免费榜最靠前的名次${abroad && g.freeC ? `（${cname(g.freeC)}）` : ''}"><dt>免费榜</dt><dd>${Number.isFinite(g.freeBest) ? `${abroad ? where(g.freeC) : ''}#${g.freeBest}` : '—'}</dd></div>
+            <div title="这组里分类畅销榜最靠前的名次${abroad && g.bestC ? `（${cname(g.bestC)}）` : ''}"><dt>畅销最好</dt><dd>${g.best < 9999 ? `${abroad ? where(g.bestC) : ''}#${g.best}` : '—'}</dd></div>
             <div title="内购价格区间 ${money(g.lo)}–${money(g.hi)}"><dt>最贵内购</dt><dd class="money">${money(g.hi)}</dd></div>
           </dl>
-          <p><span title="${esc(g.genres.join('、'))}">${g.genres.length > 2 ? `跨 ${g.genres.length} 个分类` : esc(g.genres.join('、'))}</span>${g.rising ? ` · <span class="up">${g.rising} 个在上升</span>` : ''}</p>
+          <p>${foot(g)}</p>
           <div class="sc-theme-icons">${g.apps.slice(0, 7).map((r) => `<img src="${esc(r.icon)}" alt="" title="${esc(r.name)}" loading="lazy" />`).join('')}${g.apps.length > 7 ? `<i>+${g.apps.length - 7}</i>` : ''}</div>
-        </article>`).join('')}</div>
+        </article>`).join('') : `<p class="sc-theme-empty">这个视图今天还没有 2 个以上开发者做同一个功能</p>`}</div>
       <div class="sc-theme-more">
         ${multi.length > THEME_PREVIEW || single.length || none ? `<button class="pill-btn sc-act" data-themes-toggle aria-expanded="${themesOpen}"><svg viewBox="0 0 24 24"><path d="${themesOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>${themesOpen ? '收起' : `展开全部 ${multi.length} 个功能${single.length ? `和 ${single.length} 个单品` : ''}`}</button>` : ''}
         ${themesOpen && single.length ? `<span class="sc-lb">只有 1 个</span>${single.map((g) => chip(g)).join('')}` : ''}
@@ -1236,7 +1291,7 @@
       return;
     }
     const vw = e.target.closest('[data-view]');
-    if (vw) { view = vw.dataset.view; render(); return; }
+    if (vw) { view = vw.dataset.view; ui.theme = 'all'; themesOpen = false; render(); return; }
     const card = e.target.closest('[data-open]');
     if (card) { openDetail(card.dataset.open); return; }
     const seg = e.target.closest('[data-seg] .seg-btn');
@@ -1284,7 +1339,7 @@
     (menu.querySelector('[aria-selected="true"]') || menu.querySelector('[role=option]')).focus();
   };
   const ddPick = (key, v) => {
-    if (key === 'country') view = v || 'us';
+    if (key === 'country') { view = v || 'us'; ui.theme = 'all'; themesOpen = false; }
     else if (key === 'genre') { ui.genre = v; saveUi(); }
     else if (key === 'sort') { ui.sort = v; ui.asc = false; saveUi(); }
     render();

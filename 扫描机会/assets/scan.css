@@ -116,6 +116,9 @@
 .sc-theme-stats dd.money { color: var(--money); }
 .sc-theme p { margin: 0; font-size: var(--fs-2); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sc-theme p .up { color: var(--up); font-weight: 600; }
+.sc-theme p .sc-us-gap { color: #fdba74; font-weight: 600; }
+.sc-theme p .sc-us-has { color: var(--text-3); }
+.sc-theme-empty { grid-column: 1 / -1; margin: 0; padding: var(--sp-4) 0; font-size: var(--fs-3); color: var(--text-3); }
 .sc-theme-icons { display: flex; align-items: center; }
 .sc-theme-icons img { width: 22px; height: 22px; border-radius: 6px; margin-right: -4px; box-shadow: 0 0 0 2px var(--surface-1); background: var(--surface-2); }
 .sc-theme-icons i { margin-left: 10px; font-style: normal; font-size: var(--fs-1); color: var(--text-3); }
