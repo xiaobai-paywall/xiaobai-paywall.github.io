@@ -332,9 +332,9 @@
     root.innerHTML = head + `
       <div class="sc-kpis" id="scKpis"></div>
       <section class="sc-top" id="scTop"></section>
+      ${hasGlobal() ? `<div class="sc-views sc-views-top" id="scViews"></div>` : ''}
       <section class="sc-themes" id="scThemes"></section>
       <div class="sc-toolbar">
-        ${hasGlobal() ? `<div class="sc-views" id="scViews"></div>` : ''}
         <div class="sc-tools">
           <span class="sc-dd-slot" id="scGenreWrap"></span>
           <button type="button" class="sc-sel sc-filter-toggle" id="scFilterToggle" aria-expanded="false" aria-controls="scBar"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>筛选</span></button>
