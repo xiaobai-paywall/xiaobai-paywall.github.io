@@ -58,15 +58,24 @@
 .sc-pot-head b { white-space: normal; }
 .sc-pot-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 #scanAlertDlg .sc-pot-rows,
-#scanFreshDlg .sc-pot-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#scanFreshDlg .sc-pot-rows,
+#scanThemeDlg .sc-pot-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #scanAlertDlg .sc-pot-rows > li,
-#scanFreshDlg .sc-pot-rows > li { min-width: 0; }
+#scanFreshDlg .sc-pot-rows > li,
+#scanThemeDlg .sc-pot-rows > li { min-width: 0; }
 #scanAlertDlg .sc-pot-main b,
 #scanAlertDlg .sc-pot-main small,
 #scanAlertDlg .sc-pot-main em,
 #scanFreshDlg .sc-pot-main b,
 #scanFreshDlg .sc-pot-main small,
-#scanFreshDlg .sc-pot-main em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#scanFreshDlg .sc-pot-main em,
+#scanThemeDlg .sc-pot-main b,
+#scanThemeDlg .sc-pot-main small,
+#scanThemeDlg .sc-pot-main em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#scanThemeDlg { width: min(920px, calc(100vw - 32px)); }
+.sc-theme-row .sc-pot-rank b { color: #fde68a; }
+.sc-theme-row .sc-pot-rank small { color: var(--text-3); }
+.sc-pot-head .sc-us-gap { color: #fdba74; font-weight: 600; }
 .sc-fresh-row { text-decoration: none; border-color: rgba(56,189,248,.4); background: rgba(56,189,248,.08); }
 .sc-fresh-row:hover { border-color: rgba(56,189,248,.75); background: rgba(56,189,248,.14); }
 .sc-fresh-row .sc-pot-rank b, .sc-fresh-row .sc-pot-rank small { color: #7dd3fc; }
@@ -594,7 +603,8 @@ td .sc-sm[title], td[title] { cursor: help; }
 @media (max-width: 640px) {
   .xb-dlg.sc-dlg { width: 100%; max-height: calc(100dvh - 86px - env(safe-area-inset-bottom)); margin-bottom: calc(76px + env(safe-area-inset-bottom)); }
   #scanAlertDlg .sc-pot-rows,
-  #scanFreshDlg .sc-pot-rows { grid-template-columns: 1fr; }
+  #scanFreshDlg .sc-pot-rows,
+  #scanThemeDlg .sc-pot-rows { grid-template-columns: 1fr; }
   .sc-pot-row { grid-template-columns: 44px minmax(0, 1fr); }
   .sc-pot-rank { grid-column: 2; text-align: left; }
   .sc-pot-rank b { white-space: normal; }

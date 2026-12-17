@@ -35,6 +35,8 @@
   const dlg = document.getElementById('scanDlg');
   const freshDlg = document.getElementById('scanFreshDlg');
   const potDlg = document.getElementById('scanPotDlg');
+  const themeDlg = document.getElementById('scanThemeDlg');
+  let themeOpenName = '';
   const alertDlg = document.getElementById('scanAlertDlg');
   let freshRows = [];
   let potRows = [];
@@ -99,9 +101,8 @@
     }));
     return [...seen.values()].filter((r) => !developerBlocked(r.developer));
   };
-  // 海外视图选了某个功能时，表格也按整个海外池列出，和功能卡上的数量对得上
   const list = () => (!hasGlobal() || view === 'us' ? candidates()
-    : view === 'abroad' ? (ui.theme !== 'all' ? abroadPool() : (D.overseas || []).filter((r) => !developerBlocked(r.developer)))
+    : view === 'abroad' ? (D.overseas || []).filter((r) => !developerBlocked(r.developer))
     : countryRows(view).filter((r) => !developerBlocked(r.developer)));
   const volMin = () => (D.global ? D.global.min_country_downloads : 300);
   const AGES = [['all', '全部'], ['90', '90 天内'], ['180', '180 天内'], ['365', '一年内']];
@@ -533,6 +534,51 @@
         ${themesOpen && none ? chip(none, '未归类') : ''}
         ${!themesOpen && ui.theme !== 'all' && !shown.some((g) => g.name === ui.theme) ? chip(all.find((g) => g.name === ui.theme) || { name: ui.theme, apps: [] }, ui.theme === NONE ? '未归类' : '') : ''}
       </div>`;
+  }
+
+  // 点功能卡弹出这组应用，按得分排；名次跟着当前视图（美国 / 海外最好国家 / 选中的国家）
+  function fillTheme() {
+    if (!themeDlg) return;
+    const g = themeGroups().find((x) => x.name === themeOpenName);
+    if (!g) { themeDlg.close(); return; }
+    const usView = !hasGlobal() || view === 'us';
+    const abroad = hasGlobal() && view === 'abroad';
+    const scope = usView ? '美国榜' : abroad ? '没进美国名单的海外应用' : `${cname(view)}榜单`;
+    const tag = usView || g.name === NONE ? '' : g.inUs ? ' · 美国已有' : ' · <span class="sc-us-gap">美国还没有</span>';
+    const rows = g.apps.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
+    const rank = (r) => {
+      if (abroad) {
+        const b = r.best_grossing || {};
+        return [`${flagPre(b.c || '')}${esc(cname(b.c || ''))} 畅销 #${b.g ?? '—'}`, `${r.gross_countries || 1} 国上榜 · 最贵 ${money(r.max_price)}`];
+      }
+      const free = isCountry() ? r.c_free : r.free_rank;
+      return [`${isCountry() ? esc(cname(view)) : ''}畅销 #${r.grossing_rank}`, `${free != null ? `免费 #${free} · ` : ''}最贵 ${money(r.max_price)}`];
+    };
+    const dl = (r) => (abroad ? `${r.vol_countries || 0} 国有量 · 日下载 ≈ ${approxNum(r.global_dl || 0)}`
+      : isCountry() ? `${cname(view)}日下载 ≈ ${approxNum(r.est_downloads || 0)}`
+      : `${hasGlobal() ? '多国' : ''}日下载 ≈ ${approxNum(gdl(r) || 0)}`);
+    const badge = (r) => (r.solo ? `<span class="sc-solo">单国 · ${esc(cname(r.solo.c))}</span>` : r.in_us ? '<span class="sc-in-us">美国也在榜</span>' : '');
+    themeDlg.innerHTML = `<div class="sc-dh sc-pot-head">
+        <div><b>${esc(g.name === NONE ? '未归类' : g.name)}</b><span>${rows.length} 个应用 · ${g.devs} 个开发者 · ${esc(scope)}${tag}</span></div>
+        <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
+      </div>
+      <div class="sc-dbody"><ul class="sc-pot-rows">${rows.map((r) => {
+        const [a, b] = rank(r);
+        return `<li><button type="button" class="sc-pot-row sc-theme-row" data-open="${esc(r.app_id)}">
+          <img src="${esc(r.icon)}" alt="" loading="lazy" />
+          <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre)} · 上线 ${r.age} 天</small>
+          <em>${dl(r)}${badge(r)}</em></span>
+          <span class="sc-pot-rank"><b>${a}</b><small>${b}</small></span>
+        </button></li>`;
+      }).join('')}</ul></div>`;
+  }
+
+  function openTheme(name) {
+    if (!themeDlg) return;
+    themeOpenName = name;
+    fillTheme();
+    document.documentElement.classList.add('dlg-lock');
+    if (!themeDlg.open) themeDlg.showModal();
   }
 
   function renderKpis() {
@@ -1283,13 +1329,7 @@
     if (e.target.closest('.sc-top a')) return;
     if (e.target.closest('[data-themes-toggle]')) { themesOpen = !themesOpen; renderThemes(); return; }
     const theme = e.target.closest('[data-theme]');
-    if (theme) {
-      ui.theme = ui.theme === theme.dataset.theme ? 'all' : theme.dataset.theme;
-      ui.genre = 'all';
-      render();
-      if (ui.theme !== 'all') document.querySelector('.sc-toolbar').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return;
-    }
+    if (theme) { openTheme(theme.dataset.theme); return; }
     const vw = e.target.closest('[data-view]');
     if (vw) { view = vw.dataset.view; ui.theme = 'all'; themesOpen = false; render(); return; }
     const card = e.target.closest('[data-open]');
@@ -1420,6 +1460,16 @@
       if (card) openDetail(card.dataset.open);
     });
     potDlg.addEventListener('close', releaseLock);
+  }
+  if (themeDlg) {
+    themeDlg.addEventListener('click', (e) => {
+      const b = themeDlg.getBoundingClientRect();
+      const outside = e.target === themeDlg && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom);
+      if (outside || e.target.closest('[data-close]')) { themeDlg.close(); return; }
+      const card = e.target.closest('[data-open]');
+      if (card) openDetail(card.dataset.open);
+    });
+    themeDlg.addEventListener('close', releaseLock);
   }
   if (alertDlg) {
     alertDlg.addEventListener('click', (e) => {
