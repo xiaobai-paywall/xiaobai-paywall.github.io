@@ -421,7 +421,7 @@ name_keywords = ["subway", "transit", "tram", "buses", "parking", "traffic", "tr
 name = "车机投屏 / CarPlay 美化"
 group = "出行定位"
 keywords = ["carplay", "car play", "car.play", "car auto play", "car connect", "hicar", "android auto", "车机", "车载", "投屏", "car widget", "dashboard widget",
-            "for cars", "wireless dashboard", "carscreen"]
+            "for cars", "wireless dashboard", "car tv", "car cinema", "carstream", "carscreen"]
 
 [[themes]]
 name = "驾驶记录 / 车友社交"
