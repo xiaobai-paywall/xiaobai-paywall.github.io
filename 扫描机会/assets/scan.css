@@ -72,6 +72,9 @@
 .sc-mon-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 var(--sp-3); }
 .sc-mon-bar .sc-chip { padding: 4px 10px; font-size: var(--fs-2); }
 .sc-mon-bar i { width: 1px; height: 18px; margin: 0 4px; background: var(--line-soft); }
+.sc-dir-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 var(--sp-3); }
+.sc-dir-bar .sc-lb { margin-right: 2px; }
+.sc-dir-bar .sc-chip { padding: 4px 10px; font-size: var(--fs-2); }
 /* 功能二级页：一行一个应用，列和原来的主表一致；进二级页时藏起指标、新品和视图切换 */
 .sc-sub :is(#scKpis, #scTop, #scViews, .sc-note) { display: none; }
 .sc-sub-bar { margin-bottom: var(--sp-4); }

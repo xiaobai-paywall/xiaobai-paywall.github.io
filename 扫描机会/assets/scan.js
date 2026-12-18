@@ -386,6 +386,14 @@
   const THEME_PREVIEW = 4;
   const NONE = '__none';
   let themesOpen = true;
+  let themeDir = '';
+  // 没归进功能类的按大方向分桶：__none:学习教育，显示为「学习教育 · 其他」
+  const isNone = (name) => name === NONE || name.startsWith(`${NONE}:`);
+  const themeLabel = (name) => {
+    if (!isNone(name)) return name;
+    const dir = name.slice(NONE.length + 1);
+    return !dir || dir === '其他' ? '未归类' : `${dir} · 其他`;
+  };
 
   // 功能聚合跟着视图：美国榜看美国候选，其他海外榜看没进美国名单的海外应用，某个国家看这个国家的名单
   const themeSource = () => (!hasGlobal() || view === 'us' ? candidates() : view === 'abroad' ? abroadPool() : list());
@@ -393,7 +401,7 @@
 
   function themeGroups() {
     const map = {};
-    themeSource().forEach((r) => { (map[r.theme || NONE] ||= []).push(r); });
+    themeSource().forEach((r) => { (map[r.theme || `${NONE}:${r.direction || '其他'}`] ||= []).push(r); });
     const abroad = hasGlobal() && view === 'abroad';
     // 海外池里每个应用取它最好的畅销国家；按国家看时名次就是这个国家的
     const grossOf = (r) => (abroad ? r.best_grossing : { c: isCountry() ? view : 'us', g: r.grossing_rank });
@@ -407,8 +415,11 @@
       const lead = {};
       if (abroad) apps.forEach((r) => { if (r.best_grossing) lead[r.best_grossing.c] = (lead[r.best_grossing.c] || 0) + 1; });
       const top = Object.entries(lead).sort((a, b) => b[1] - a[1])[0];
+      const dirs = {};
+      apps.forEach((r) => { if (r.direction) dirs[r.direction] = (dirs[r.direction] || 0) + 1; });
       return {
         name, apps,
+        dir: isNone(name) ? name.slice(NONE.length + 1) : (Object.entries(dirs).sort((a, b) => b[1] - a[1])[0] || [''])[0],
         devs: new Set(apps.map((r) => r.developer)).size,
         genres: [...new Set(apps.map((r) => r.genre))],
         best: gross ? gross.g : 9999,
@@ -419,7 +430,7 @@
         hi: Math.max(...apps.map((r) => r.max_price)),
         rising: apps.filter((r) => r.trend && (r.trend.new || r.trend.delta > 0)).length,
         lead: top ? { c: top[0], n: top[1] } : null,
-        inUs: name !== NONE && inUs.has(name),
+        inUs: !isNone(name) && inUs.has(name),
       };
     }).sort((a, b) => b.devs - a.devs || a.best - b.best);
   }
@@ -430,9 +441,16 @@
     if (themePage) { box.innerHTML = themePageHtml(); return; }
     box.classList.toggle('open', themesOpen);
     const all = themeGroups();
-    const multi = all.filter((g) => g.name !== NONE && g.apps.length >= 2);
-    const single = all.filter((g) => g.name !== NONE && g.apps.length < 2);
-    const none = all.find((g) => g.name === NONE);
+    const dirN = {};
+    all.forEach((g) => { if (g.dir) dirN[g.dir] = (dirN[g.dir] || 0) + g.apps.length; });
+    if (themeDir && !dirN[themeDir]) themeDir = '';
+    const pool = themeDir ? all.filter((g) => g.dir === themeDir) : all;
+    const multi = pool.filter((g) => !isNone(g.name) && g.apps.length >= 2);
+    const single = pool.filter((g) => !isNone(g.name) && g.apps.length < 2);
+    const nones = pool.filter((g) => isNone(g.name)).sort((a, b) => b.apps.length - a.apps.length);
+    const dirChip = (v, label, n) => `<button type="button" class="sc-chip${themeDir === v ? ' active' : ''}" data-theme-dir="${esc(v)}">${esc(label)}<small>${n}</small></button>`;
+    const dirBar = Object.keys(dirN).length ? `<div class="sc-dir-bar"><span class="sc-lb">大方向</span>${dirChip('', '全部', all.reduce((n, g) => n + g.apps.length, 0))}${
+      Object.entries(dirN).sort((a, b) => b[1] - a[1]).map(([d, n]) => dirChip(d, d === '其他' ? '未归类' : d, n)).join('')}</div>` : '';
     const shown = themesOpen ? multi : multi.slice(0, THEME_PREVIEW);
     const chip = (g, label) => `<button class="sc-chip" data-theme="${esc(g.name)}">${esc(label || g.name)}<small>${g.apps.length}</small></button>`;
     const usView = !hasGlobal() || view === 'us';
@@ -442,7 +460,7 @@
     const sub = usView ? '同一功能有多个开发者都进了畅销榜，说明需求已被验证、可以复制'
       : abroad ? '没进美国名单的海外应用，同一功能有多个开发者在海外进了畅销榜。标「美国还没有」的是美国候选里还空着的方向'
       : `${cname(view)}分类榜上同时进了免费榜和畅销榜的应用，按功能归在一起`;
-    const usTag = (g) => (usView || g.name === NONE ? ''
+    const usTag = (g) => (usView || isNone(g.name) ? ''
       : g.inUs ? '<span class="sc-us-has" title="美国候选里也有这个功能">美国已有</span>'
       : '<span class="sc-us-gap" title="美国候选里还没有这个功能">美国还没有</span>');
     const foot = (g) => {
@@ -458,6 +476,7 @@
         <div><b>${esc(title)}</b><span>${esc(sub)}</span></div>
         <em title="关键词在 扫描机会/config.toml 的 [[themes]] 里改，个别分错的在 [theme_assign] 里指定">按名称、简介和功能标签的关键词归类</em>
       </div>
+      ${dirBar}
       <div class="sc-theme-list">${shown.length ? shown.map((g) => `
         <article class="sc-theme" data-theme="${esc(g.name)}" tabindex="0">
           <div class="sc-theme-h"><b>${esc(g.name)}</b>${g.devs >= 3 ? '<span class="sc-copy hi" title="3 个以上不同开发者的新品都进了畅销榜">可复制</span>' : '<span class="sc-copy" title="2 个不同开发者的新品进了畅销榜">有苗头</span>'}</div>
@@ -471,21 +490,24 @@
           <div class="sc-theme-icons">${g.apps.slice(0, 7).map((r) => `<img src="${esc(r.icon)}" alt="" title="${esc(r.name)}" loading="lazy" />`).join('')}${g.apps.length > 7 ? `<i>+${g.apps.length - 7}</i>` : ''}</div>
         </article>`).join('') : `<p class="sc-theme-empty">这个视图今天还没有 2 个以上开发者做同一个功能</p>`}</div>
       <div class="sc-theme-more">
-        ${multi.length > THEME_PREVIEW || single.length || none ? `<button class="pill-btn sc-act" data-themes-toggle aria-expanded="${themesOpen}"><svg viewBox="0 0 24 24"><path d="${themesOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>${themesOpen ? '收起' : `展开全部 ${multi.length} 个功能${single.length ? `和 ${single.length} 个单品` : ''}`}</button>` : ''}
+        ${multi.length > THEME_PREVIEW || single.length || nones.length ? `<button class="pill-btn sc-act" data-themes-toggle aria-expanded="${themesOpen}"><svg viewBox="0 0 24 24"><path d="${themesOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>${themesOpen ? '收起' : `展开全部 ${multi.length} 个功能${single.length ? `和 ${single.length} 个单品` : ''}`}</button>` : ''}
         ${themesOpen && single.length ? `<span class="sc-lb">只有 1 个</span>${single.map((g) => chip(g)).join('')}` : ''}
-        ${themesOpen && none ? chip(none, '未归类') : ''}
+        ${themesOpen && nones.length ? `<span class="sc-lb" title="关键词没对上具体功能，按商店分类归到大方向">只归到大方向</span>${nones.map((g) => chip(g, themeLabel(g.name))).join('')}` : ''}
       </div>`;
   }
 
   // 点功能卡进二级页，这组应用按得分排；名次跟着当前视图（美国 / 海外最好国家 / 选中的国家）
+  const themeTag = (r) => (r.theme ? `<span class="sc-dh-theme" title="${esc(r.theme)}">${esc(r.theme)}</span>`
+    : r.direction ? `<span class="sc-dh-theme" title="关键词没对上具体功能，按商店分类归到大方向">${esc(themeLabel(`${NONE}:${r.direction}`))}</span>` : '');
+
   function themePageHtml() {
     const back = '<button type="button" class="pill-btn sc-sub-back" data-theme-back><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>返回功能聚合</button>';
     const g = themeGroups().find((x) => x.name === themePage);
-    if (!g) return `<div class="sc-sub-bar">${back}</div><p class="sc-theme-empty">今天的数据里没有「${esc(themePage === NONE ? '未归类' : themePage)}」这组了，回功能聚合看看</p>`;
+    if (!g) return `<div class="sc-sub-bar">${back}</div><p class="sc-theme-empty">今天的数据里没有「${esc(themeLabel(themePage))}」这组了，回功能聚合看看</p>`;
     const usView = !hasGlobal() || view === 'us';
     const abroad = hasGlobal() && view === 'abroad';
     const scope = usView ? '美国榜' : abroad ? '没进美国名单的海外应用' : `${cname(view)}榜单`;
-    const tag = usView || g.name === NONE ? '' : g.inUs ? ' · 美国已有' : ' · <span class="sc-us-gap">美国还没有</span>';
+    const tag = usView || isNone(g.name) ? '' : g.inUs ? ' · 美国已有' : ' · <span class="sc-us-gap">美国还没有</span>';
     const rows = g.apps.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
     const badge = (r) => (r.solo ? `<span class="sc-solo" title="同一分类畅销 #${r.solo.g}、免费 #${r.solo.f}">单国 · ${esc(cname(r.solo.c))}</span>`
       : r.in_us ? '<span class="sc-in-us" title="也在美国榜里">美国也在榜</span>' : usView ? watchTag(r) : '');
@@ -515,7 +537,7 @@
     const where = (c) => (!abroad || !c ? '' : c === 'tw' ? 'TW ' : flagPre(c));
     return `<div class="sc-sub-bar">${back}</div>
       <div class="sc-sub-head">
-        <div><h3>${esc(g.name === NONE ? '未归类' : g.name)}</h3><span>${rows.length} 个应用 · ${g.devs} 个开发者 · ${esc(scope)}${tag}</span></div>
+        <div><h3>${esc(themeLabel(g.name))}</h3><span>${rows.length} 个应用 · ${g.devs} 个开发者 · ${esc(scope)}${g.dir && !isNone(g.name) ? ` · ${esc(g.dir)}` : ''}${tag}</span></div>
         <dl class="sc-theme-stats">
           <div title="这组里分类免费榜最靠前的名次${abroad && g.freeC ? `（${cname(g.freeC)}）` : ''}"><dt>分类免费</dt><dd>${Number.isFinite(g.freeBest) ? `${where(g.freeC)}#${g.freeBest}` : '—'}</dd></div>
           <div title="这组里分类畅销榜最靠前的名次${abroad && g.bestC ? `（${cname(g.bestC)}）` : ''}"><dt>分类畅销</dt><dd>${g.best < 9999 ? `${where(g.bestC)}#${g.best}` : '—'}</dd></div>
@@ -926,7 +948,7 @@
     dlg.innerHTML = `
       <div class="sc-dh">
         <img src="${esc(r.icon)}" alt="" />
-        <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag"${r.genre_id ? ` style="--g:${genreColor(r.genre_id)}"` : ''}>${esc(r.genre)}</span>${(D.overseas || []).includes(r) ? '<span class="sc-loose">其他海外榜</span>' : ''}${r.solo ? `<span class="sc-solo" title="同一分类畅销 #${r.solo.g}、免费 #${r.solo.f}">单国 · ${esc(cname(r.solo.c))}</span>` : ''}${r.theme ? `<span class="sc-dh-theme" title="${esc(r.theme)}">${esc(r.theme)}</span>` : ''}</p></div>
+        <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag"${r.genre_id ? ` style="--g:${genreColor(r.genre_id)}"` : ''}>${esc(r.genre)}</span>${(D.overseas || []).includes(r) ? '<span class="sc-loose">其他海外榜</span>' : ''}${r.solo ? `<span class="sc-solo" title="同一分类畅销 #${r.solo.g}、免费 #${r.solo.f}">单国 · ${esc(cname(r.solo.c))}</span>` : ''}${themeTag(r)}</p></div>
         <button class="dlg-x" data-close aria-label="关闭">×</button>
       </div>
       <div class="sc-dbody">
@@ -1048,7 +1070,7 @@
     dlg.innerHTML = `
       <div class="sc-dh">
         <img src="${esc(r.icon)}" alt="" />
-        <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag" style="--g:${genreColor(r.genre_id)}">${esc(r.genre)}</span>${watchTag(r)}${grossTag(r)}${sizeTag(r.genre_id)}${r.theme ? `<span class="sc-dh-theme" title="${esc(r.theme)}">${esc(r.theme)}</span>` : ''}</p></div>
+        <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag" style="--g:${genreColor(r.genre_id)}">${esc(r.genre)}</span>${watchTag(r)}${grossTag(r)}${sizeTag(r.genre_id)}${themeTag(r)}</p></div>
         <button class="dlg-x" data-close aria-label="关闭">×</button>
       </div>
       <div class="sc-dbody">
@@ -1083,100 +1105,9 @@
     dlg.showModal();
   }
 
-  // 主题在扫描时写入。下面这组和 config.toml 的新增关键词一致，先把当前数据里的空主题补上。
-  // 只填空主题，不改已经归好的；指定不归类的应用保持空白。
-  const THEME_KEEP_EMPTY = new Set([
-    'com.live.flight.tracker',
-    'com.gg.housedesign.draw.houseplan.free',
-    'com.woodworkingplan.woodidentify',
-  ]);
-  const THEME_FILL = [
-    ['手机清理 / 存储清理', ['photo recovery', '照片恢复', 'deleted files', '已删除的照片']],
-    ['投屏到电视', ['screen mirror', 'cast to tv', '屏幕镜像', 'tv cast']],
-    ['测量', ['ar ruler', 'measuring tape', 'ruler']],
-    ['天气 / 灾害', ['weather', 'noaa', '天气雷达', '天气预报', '野火', 'wildfire']],
-    ['航班优惠', ['flight deal', '航班优惠', '机票']],
-    ['驾驶记录 / 车友社交', ['speed camera', 'speed alert', '超速', '测速']],
-    ['学语言', ['speak english']],
-    ['学习备考', ['flashcard', '抽认卡', 'ai tutor', 'study companion', 'homework', 'study tools', '间隔重复']],
-    ['游戏录像 / 攻略', ['game clip', 'game clipping', '游戏片段', 'backbone', 'unofficial guide', '开放世界游戏']],
-    ['AI 视频生成 / 剪辑', ['avatar', 'pixverse', 'higgsfield']],
-    ['竖屏短剧', ['drama short', 'shorts & reels', 'tv & shorts', 'reel.ai']],
-    ['漫画', ['comix', '漫画', '网络漫画', 'manga']],
-    ['读书记录', ['discuss books', '跟踪书籍']],
-    ['餐厅发现', ['餐厅']],
-    ['农场直购', ['farmers market', '农场', '农贸']],
-    ['节日相机', ['elf alert', 'elf watch', 'elf & santa', 'christmas magic', '小精灵', '圣诞']],
-    ['AI 照片 / 修图 / 试妆', ['selfie', 'aesthetic pose', 'poses', '姿势', '复古', '身体美化', 'insta360', 'retro camera', 'vintage']],
-    ['AI 设计（Logo / 3D / 改车）', ['ai slides', '幻灯片', 'car edit', '改车']],
-    ['主题壁纸 / 桌面美化', ['widgetsmith', 'locket', 'widgetable', '小组件', 'font keyboard', '字体制作', 'emoji maker', '表情符号']],
-    ['社媒保存 / 账号分析', ['无水印', 'unfollow', 'video downloader', 'linktree', 'link in bio', 'repost remover', 'followers tracker']],
-    ['直播 / 语音派对', ['直播平台', 'live stream', 'livestream', '语音房', 'voice party', 'group voice', '派对游戏', '派对房']],
-    ['匿名倾诉', ['ask me anything', '匿名港湾', 'vent & confess', '倾吐']],
-    ['探监通讯', ['囚犯', '看守所', 'getting out']],
-    ['交友 / 视频聊天', ['meet new friends', '社交圈', '社交媒体平台']],
-    ['密码 / 账号安全', ['password manager', '密码管理', 'authenticator', '双重身份验证', '身份验证码', 'vpn', 'phone security', '身份盗用', '来电防护']],
-    ['体育投注', ['next bet', 'sports bet', '体育投注']],
-    ['音乐播放器', ['铃声', '人声消除', 'remover vocal', 'singing']],
-    ['编程工具', ['python', 'coding editor']],
-    ['AI 聊天助手', ['ai agent', 'perplexity', 'plaud', '工作助手'], true],
-    ['拍照识别估价（卡牌 / 古董等）', ['identify anything', '识别植物', '识别动物', 'lens scan']],
-    ['健康监测', ['体温', '发烧', 'body temperature', 'for fever', 'owlet', '智能袜']],
-    ['设备查找', ['device tracker', '查找设备']],
-    ['家人 / 朋友定位', ['phone tracker', 'location tracker', 'family locator', '手机定位', '位置共享']],
-    ['家长监护', ['parental control', '家长控制', '家庭监护']],
-    ['包裹追踪', ['package track', '包裹追踪', '快递追踪']],
-    ['发票 / 表单', ['invoice', 'pdf converter', 'word to pdf', '在线表单']],
-    ['文件传输 / 云盘', ['wetransfer', 'transfer file', '大文件', 'terabox', '上传传输', '文件共享']],
-    ['智能家居 / 摄像头配套', ['led light', 'led lamp', '灯控', '远程视频监控']],
-    ['狩猎 / 钓鱼 / 户外', ['猎人', 'gohunt']],
-    ['加密货币', ['crypto', '加密货币', 'bitcoin', '比特币', 'kraken']],
-    ['行情预测', ['stock', '股票', '预测市场', 'market alert']],
-    ['创作者变现', ['substack', '成为创作者', '获得报酬', '变现']],
-    ['优惠发现', ['penny deal', '廉价购物', '降价']],
-    ['福利申领', ['military benefit', '军人', '福利追踪', 'serviceperks']],
-    ['理财 / 预算', ['budget', '预算', '理财', 'money track', 'savings goal', '储蓄目标']],
-    ['习惯 / 计划', ['self-care', '自我关爱', '情绪跟踪']],
-    ['健身 / 减肥', ['running', '跑步', 'walking', '步行', '步数']],
-  ];
-  const fillNorm = (s) => String(s || '').replace(/\s+/g, ' ').toLowerCase();
-  function fallbackTheme(r) {
-    const name = fillNorm(r.name);
-    const intro = fillNorm(r.intro);
-    const feat = fillNorm((r.features || []).join(' '));
-    let best = null;
-    THEME_FILL.forEach(([theme, keys, anchor]) => {
-      let nameHits = 0;
-      let openHits = 0;
-      let anchored = false;
-      keys.forEach((raw) => {
-        const key = raw.toLowerCase();
-        if (!key) return;
-        if (name.includes(key)) { nameHits += 1; anchored = true; }
-        else if (intro.includes(key)) { openHits += 1; anchored = true; }
-        else if (feat.includes(key)) openHits += 1;
-      });
-      if (anchor && !anchored) return;
-      const score = nameHits * 5 + openHits * 2;
-      if (score >= 2 && (!best || score > best[0])) best = [score, theme];
-    });
-    return best ? best[1] : '';
-  }
-  function fillEmptyThemes(data) {
-    if (!data) return;
-    [data.items, data.overseas].forEach((list) => {
-      (list || []).forEach((r) => {
-        if (!r || r.theme || THEME_KEEP_EMPTY.has(String(r.app_id))) return;
-        const theme = fallbackTheme(r);
-        if (theme) r.theme = theme;
-      });
-    });
-  }
-
   // ---------- 事件 ----------
 
   function mount() {
-    fillEmptyThemes(D);
     renderShell();
     renderBadge();
     if (!D) return;
@@ -1214,6 +1145,7 @@
       D = DATA[store];
       // 两个平台的分类和功能不一样，切换后从「全部」开始
       themesOpen = true;
+      themeDir = '';
       view = 'us';
       leaveTheme();
       mount();
@@ -1228,6 +1160,8 @@
     if (e.target.closest('.sc-top a')) return;
     if (e.target.closest('[data-theme-back]')) { closeTheme(); return; }
     if (e.target.closest('[data-themes-toggle]')) { themesOpen = !themesOpen; renderThemes(); return; }
+    const td = e.target.closest('[data-theme-dir]');
+    if (td) { themeDir = td.dataset.themeDir; renderThemes(); return; }
     const theme = e.target.closest('[data-theme]');
     if (theme) { openTheme(theme.dataset.theme); return; }
     const vw = e.target.closest('[data-view]');

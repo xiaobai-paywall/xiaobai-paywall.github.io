@@ -165,6 +165,9 @@ def open_db():
             body TEXT,
             PRIMARY KEY (app_id, country)
         );
+        CREATE TABLE IF NOT EXISTS subtitle (
+            app_id TEXT PRIMARY KEY, text TEXT, country TEXT
+        );
         CREATE TABLE IF NOT EXISTS installs (
             date TEXT, app_id TEXT, installs INTEGER,
             PRIMARY KEY (date, app_id)
@@ -356,6 +359,22 @@ def fetch_store_ids(country, genre_id, chart):
     return [str(i) for i in board["adamIds"]]
 
 
+# 抓榜时顺手记下商店副标题：{app_id: {country: subtitle}}，抓完由 save_subtitles 落库
+SUBTITLES = {}
+
+
+def save_subtitles(conn):
+    """副标题美国区优先；只在别的国家出现过的，取第一次记到的那个。"""
+    for aid, by_c in SUBTITLES.items():
+        if "us" in by_c:
+            conn.execute("INSERT OR REPLACE INTO subtitle VALUES (?,?,?)", (aid, by_c["us"], "us"))
+        else:
+            c = sorted(by_c)[0]
+            conn.execute("INSERT OR IGNORE INTO subtitle VALUES (?,?,?)", (aid, by_c[c], c))
+    conn.commit()
+    SUBTITLES.clear()
+
+
 def fetch_store_chart(country, genre_id, chart, limit):
     """App Store 商店接口的分类榜。公开 RSS 最多 100 名，这个接口给到 200，前 100 名和 RSS 一致。"""
     board, lock = load_store_board(country, genre_id, chart)
@@ -364,6 +383,8 @@ def fetch_store_chart(country, genre_id, chart, limit):
     for aid in ids:
         info = lock.get(aid, {})
         genres = info.get("genres") or []
+        if info.get("subtitle"):
+            SUBTITLES.setdefault(aid, {})[country] = info["subtitle"]
         apps.append(
             {
                 "app_id": aid,
@@ -1535,23 +1556,52 @@ def has_han(text):
     return any("\u4e00" <= c <= "\u9fff" for c in text)
 
 
+# 常见繁体字转简体，台湾、香港的应用名和简体关键词才对得上。只收应用名里常见的字，不追求完整
+T2S = str.maketrans(dict(p for p in """
+說说 學学 導导 書书 讀读 聽听 語语 話话 機机 號号 視视 頻频 電电 腦脑 網网 線线 寫写 畫画 圖图 處处 錄录 計计 劃划
+這这 來来 會会 對对 開开 關关 門门 問问 間间 時时 東东 車车 歷历 歲岁 戲戏 劇剧 樂乐 動动 運运 遊游 戶户 錢钱 銀银
+貨货 買买 賣卖 價价 費费 帳账 賬账 財财 務务 業业 員员 選选 擇择 單单 雙双 鐘钟 錶表 燈灯 熱热 氣气 溫温 濕湿 風风
+雲云 陰阴 陽阳 層层 樓楼 鳥鸟 魚鱼 貓猫 寵宠 飼饲 養养 醫医 藥药 療疗 護护 體体 齡龄 嬰婴 兒儿 媽妈 親亲 愛爱 戀恋
+約约 識识 認认 證证 據据 檢检 驗验 測测 試试 題题 練练 習习 課课 師师 傳传 統统 經经 濟济 聞闻 報报 紙纸 雜杂 誌志
+遙遥 遠远 達达 邊边 過过 還还 進进 鄰邻 區区 國国 際际 華华 圓圆 團团 隊队 議议 論论 談谈 講讲 訊讯 調调 復复 複复
+製制 蘭兰 島岛 灣湾 臺台 颱台 擊击 戰战 鬥斗 獸兽 龍龙 鳳凤 靈灵 夢梦 幫帮 協协 辦办 簡简 歡欢 稱称 碼码 鍵键 盤盘
+標标 籤签 簽签 種种 類类 產产 貼贴 寶宝 貝贝 記记 憶忆 備备 發发 現现 實实 響响 聲声 筆笔 鐵铁 軌轨 場场 飛飞 輛辆
+駕驾 駛驶 輪轮 違违 罰罚 稅税 貸贷 幣币 漲涨 預预 勢势 羅罗 數数 庫库 譯译 詞词 彙汇 訓训 長长 壽寿 減减 飲饮 譜谱
+廚厨 麵面 飯饭 廳厅 館馆 購购 優优 紅红 綠绿 藍蓝 黃黄 顏颜 濾滤 鏡镜 頭头 攝摄 輯辑 編编 範范 牆墙 換换 臉脸 髮发
+妝妆 膚肤 簾帘 裝装 設设 傢家 廣广 獎奖 勵励 積积 點点 鬧闹 鈴铃 傾倾 訴诉 獄狱 隱隐 盜盗 詐诈 騙骗 監监 舊旧 營营
+銷销 職职 頁页 檔档 掃扫 輸输 瀏浏 覽览 讓让 禮礼 節节 慶庆 誕诞 聖圣 禱祷 齋斋 廟庙 籃篮 賽赛 審审 績绩 錦锦 釣钓
+獵猎 鄉乡 農农 莊庄 園园 衛卫 潔洁 淨净 環环 燒烧 災灾 極极 衝冲 曬晒 後后 裡里 裏里 麼么 們们 個个 為为 與与 從从
+無无 當当 應应 該该 給给 嗎吗 樣样 幾几 萬万 億亿 兩两 專专 請请 謝谢 讚赞 評评 賺赚 戲戏 臺台 導导 測测 鋼钢 琴琴
+""".split()))
+
+
 def norm_text(text):
-    # Google Play 的名称常用不换行空格（\xa0），统一成普通空格再匹配
-    return re.sub(r"\s+", " ", text or "").lower()
+    # Google Play 的名称常用不换行空格（\xa0），统一成普通空格再匹配；繁体转成简体
+    return re.sub(r"\s+", " ", text or "").lower().translate(T2S)
 
 
 def assign_theme(cfg, app_id, info, name):
     """按功能归类。config.toml [theme_assign] 里指定了就用它。
 
     否则给每个类打分，分高的胜出；同分保留 [[themes]] 里更靠前的类。低于 2 分不归类。
-    名称里的词算 5 分，开头简介和功能点里的词各算 2 分。
+    名称里的词算 5 分，商店副标题、开头简介和功能点里的词各算 2 分。
     描述后文里的词单独不算，凑满两个不同的词才再加 1 分，避免顺带提到的功能把产品划走。
     标了 anchor = "intro" 的类（现在是「AI 聊天助手」）必须在名称或开头那句里命中，功能点里写到不算。
     英文词只对名称和英文原文，中文词只对名称和中文简介。
+    name_keywords 是太宽泛的词（friends、music 这类），只认名称和副标题，简介里写到不算。
     """
     assigned = cfg.get("theme_assign", {})
     if app_id in assigned:
         return assigned[app_id]
+    best = None
+    for score, theme in theme_scores(cfg, info, name):
+        if score >= 2 and (best is None or score > best[0]):
+            best = (score, theme)
+    return best[1] if best else ""
+
+
+def theme_scores(cfg, info, name):
+    """每个类的得分 [(分, 类名)]，按 [[themes]] 的顺序；anchor 没命中的类不列出。"""
     info = info or {}
     name_n = norm_text(name)
     body = info.get("body") or ""
@@ -1561,15 +1611,29 @@ def assign_theme(cfg, app_id, info, name):
     en_body = norm_text(body)
     zh_intro_n = norm_text(info.get("intro") or "")
     zh_feat_n = norm_text(" ".join(info.get("features") or []))
-    best = None
+    sub_n = norm_text(info.get("subtitle") or "")
+    scores = []
     for theme in cfg.get("themes", []):
         name_hits = open_hits = body_hits = 0
         anchored = False
-        for raw in theme.get("keywords", []):
-            key = raw.lower()
-            if not key:
+        seen = set()
+        words = [(w, False) for w in theme.get("keywords", [])] + [(w, True) for w in theme.get("name_keywords", [])]
+        for raw, name_only in words:
+            key = norm_text(raw)
+            if not key or key in seen:
                 continue
-            if has_han(raw):
+            seen.add(key)
+            if name_only:
+                if key in name_n:
+                    name_hits += 1
+                    anchored = True
+                elif key in sub_n:
+                    open_hits += 1
+                    anchored = True
+            elif key in sub_n and key not in name_n:
+                open_hits += 1
+                anchored = True
+            elif has_han(raw):
                 if key in name_n:
                     name_hits += 1
                     anchored = True
@@ -1590,10 +1654,8 @@ def assign_theme(cfg, app_id, info, name):
                 body_hits += 1
         if theme.get("anchor") == "intro" and not anchored:
             continue
-        score = name_hits * 5 + open_hits * 2 + (1 if body_hits >= 2 else 0)
-        if score >= 2 and (best is None or score > best[0]):
-            best = (score, theme["name"])
-    return best[1] if best else ""
+        scores.append((name_hits * 5 + open_hits * 2 + (1 if body_hits >= 2 else 0), theme["name"]))
+    return scores
 
 
 def load_info(conn, summaries, app_id, country):
@@ -1602,18 +1664,29 @@ def load_info(conn, summaries, app_id, country):
         "SELECT src, intro, features, body FROM info WHERE app_id=? AND country=?", (app_id, country)
     ).fetchone()
     body = row["body"] or "" if row else ""
+    sub = conn.execute("SELECT text FROM subtitle WHERE app_id=?", (app_id,)).fetchone()
+    sub = sub[0] if sub else ""
     manual = summaries.get(app_id)
     if manual:
-        return {**manual, "body": body}
+        return {**manual, "body": body, "subtitle": sub}
     if not row:
-        return {}
+        return {"subtitle": sub} if sub else {}
     return {
         "intro": row["intro"],
         "features": json.loads(row["features"] or "[]"),
         "auto": True,
         "pending": row["src"] == UNTRANSLATED,
         "body": body,
+        "subtitle": sub,
     }
+
+
+def theme_direction(cfg, theme, genre_id):
+    """大方向：主题自带的 group 优先，没归进主题的按商店分类兜底。"""
+    for t in cfg.get("themes", []):
+        if t["name"] == theme and t.get("group"):
+            return t["group"]
+    return cfg.get("theme_direction", {}).get(str(genre_id), "其他")
 
 
 def pick_top(results, cfg):
@@ -1899,7 +1972,8 @@ def analyze(conn, cfg, today):
                 "features": info.get("features", []),
                 "intro_auto": info.get("auto", False),
                 "intro_pending": info.get("pending", False),
-                "theme": assign_theme(cfg, app_id, info, app["name"]),
+                "theme": (theme := assign_theme(cfg, app_id, info, app["name"])),
+                "direction": theme_direction(cfg, theme, gid),
                 "rating": app["rating"],
                 "rating_count": app["rating_count"],
                 "grossing_rank": g_rank,
@@ -2011,7 +2085,8 @@ def abroad_lists(conn, cfg, today, abroad, results, summaries, us_row):
             "url": app["url"], "icon": app["icon"], "release_date": app["release_date"], "age": age,
             "intro": info.get("intro", ""), "features": info.get("features", []),
             "intro_auto": info.get("auto", False), "intro_pending": info.get("pending", False),
-            "theme": assign_theme(cfg, app_id, info, app["name"]),
+            "theme": (theme := assign_theme(cfg, app_id, info, app["name"])),
+            "direction": theme_direction(cfg, theme, gid),
             "rating": app["rating"], "rating_count": app["rating_count"],
             "min_price": min((p for p in prices if p > 0), default=0.0), "max_price": max_price, "items": items,
             "countries": rows, "global_dl": global_dl, "vol_countries": vol, "gross_countries": len(gross),
@@ -2655,7 +2730,7 @@ def prune(conn, cfg, today):
     n += conn.execute("DELETE FROM granks WHERE date < ?", (country_cutoff,)).rowcount
     n += conn.execute("DELETE FROM overlaps WHERE date < ?", (country_cutoff,)).rowcount
     n += conn.execute("DELETE FROM gfresh WHERE date < ?", (today,)).rowcount
-    for table in ("apps", "iap", "info"):
+    for table in ("apps", "iap", "info", "subtitle"):
         conn.execute(f"DELETE FROM {table} WHERE app_id NOT IN (SELECT app_id FROM ranks UNION SELECT app_id FROM granks)")
     conn.commit()
     if n:
@@ -2706,6 +2781,7 @@ def main():
                 run_fetch_overseas(conn, cfg, today)
             except Exception as exc:
                 log(f"多国家抓取失败，只用美国数据: {exc}")
+        save_subtitles(conn)
         prune(conn, cfg, today)
     else:
         latest = conn.execute("SELECT MAX(date) AS d FROM ranks").fetchone()["d"]
