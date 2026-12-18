@@ -103,7 +103,7 @@ solo_free = 100
 # 大市场分类扫得更深。其余国家用 [scan.depth.rest]。
 big_markets = ["jp", "gb", "de", "fr", "ca", "au", "kr", "ru", "br"]
 workers = 6
-keep_days = 14
+keep_days = 30
 
 [global.countries]
 gb = 0.22   # 英国

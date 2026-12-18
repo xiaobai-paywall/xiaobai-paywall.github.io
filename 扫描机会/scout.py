@@ -189,6 +189,11 @@ def open_db():
             url TEXT, icon TEXT, last_seen TEXT, days_on INTEGER,
             last_chart TEXT, last_rank INTEGER, found_on TEXT
         );
+        CREATE TABLE IF NOT EXISTS gfresh (
+            date TEXT, country TEXT, app_id TEXT, rank INTEGER,
+            name TEXT, developer TEXT, genre TEXT, release_date TEXT, url TEXT, icon TEXT,  -- genre 是分类编号
+            PRIMARY KEY (date, country, app_id)
+        );
         """
     )
     # 旧库没有原文描述。归类要用它打分，缺了就补一列
@@ -198,6 +203,9 @@ def open_db():
     delisted_cols = {row[1] for row in conn.execute("PRAGMA table_info(delisted)")}
     if "restored_on" not in delisted_cols:
         conn.execute("ALTER TABLE delisted ADD COLUMN restored_on TEXT")
+    # 海外下架记最后上榜的国家；美国的留空
+    if "country" not in delisted_cols:
+        conn.execute("ALTER TABLE delisted ADD COLUMN country TEXT")
     return conn
 
 
@@ -362,9 +370,10 @@ def fetch_store_chart(country, genre_id, chart, limit):
                 "name": info.get("name") or "",
                 "developer": info.get("artistName") or "",
                 "genre": genres[0].get("name", "") if genres else "",
+                "genre_id": str(genres[0].get("genreId", "")) if genres else "",
                 "release_date": (info.get("releaseDate") or "")[:10],
                 "url": (info.get("url") or f"https://apps.apple.com/{country}/app/id{aid}").split("?")[0],
-                "icon": "",
+                "icon": ((info.get("artwork") or {}).get("url") or "").replace("{w}x{h}bb.{f}", "100x100bb.png"),
             }
         )
     if len(apps) < min(limit, CHART_LIMIT):
@@ -395,6 +404,7 @@ def fetch_chart(country, genre_id, chart, limit=None):
                 "name": e["im:name"]["label"],
                 "developer": e.get("im:artist", {}).get("label", ""),
                 "genre": e.get("category", {}).get("attributes", {}).get("label", ""),
+                "genre_id": str(e.get("category", {}).get("attributes", {}).get("im:id", "")),
                 "release_date": e.get("im:releaseDate", {}).get("label", "")[:10],
                 "url": e["id"]["label"].split("?")[0],
                 "icon": e["im:image"][-1]["label"] if e.get("im:image") else "",
@@ -785,9 +795,64 @@ def run_fetch_global(conn, cfg, today):
         )
         stored += len(rows)
     conn.commit()
+    try:
+        save_abroad_fresh(conn, charts, today)
+    except Exception as exc:
+        log(f"海外应用榜新品没记上: {exc}")
     miss = "，".join(f"{c} 失败 {n} 个" for c, n in failed.items())
     log(f"多国家 {len(charts)}/{len(countries)} 国，榜单 {len(tasks) - sum(failed.values())}/{len(tasks)} 个，"
         f"新品排名 {stored} 条，单国主战场 {solo_n} 条，用时 {time.time() - started:.0f} 秒{'（' + miss + '）' if miss else ''}")
+
+
+GAMES = "6014"
+FRESH_DAYS = 90
+ID_TO_EN = {v: k for k, v in EN_TO_GENRE.items()}
+
+
+def save_abroad_fresh(conn, charts, today):
+    """各国应用免费榜（免费总榜去掉游戏）里上线不超过 90 天的新品，和美国的「应用榜新品」同一个口径。
+
+    商店榜只给前八九十名带详情，其余的按国家查一次 lookup 补上线日期和分类。
+    """
+    today_d = dt.date.fromisoformat(today)
+    total = 0
+    for c, got in charts.items():
+        apps = got.get((OVERALL, "free"))
+        if not apps:
+            continue
+        need = [a["app_id"] for a in apps if not a.get("release_date") or not a.get("genre_id")]
+        details = {}
+        if need:
+            try:
+                details = lookup_apps(c, need)
+            except Exception as exc:
+                log(f"海外应用榜新品 {c} 详情失败: {exc}")
+        rows, place = [], 0
+        for a in apps:
+            d = details.get(a["app_id"]) or {}
+            gid = a.get("genre_id") or str(d.get("primaryGenreId") or "")
+            if gid == GAMES or (not gid and a.get("genre") == "Games"):
+                continue
+            if not gid and not d:
+                continue
+            place += 1
+            release = (a.get("release_date") or d.get("releaseDate") or "")[:10]
+            if len(release) != 10 or (today_d - dt.date.fromisoformat(release)).days > FRESH_DAYS:
+                continue
+            rows.append((
+                today, c, a["app_id"], place,
+                a.get("name") or d.get("trackName") or "",
+                a.get("developer") or d.get("sellerName") or "",
+                gid,
+                release,
+                (d.get("trackViewUrl") or a.get("url") or "").split("?")[0],
+                a.get("icon") or d.get("artworkUrl100") or "",
+            ))
+        conn.execute("DELETE FROM gfresh WHERE date=? AND country=?", (today, c))
+        conn.executemany("INSERT OR REPLACE INTO gfresh VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+        total += len(rows)
+    conn.commit()
+    log(f"海外应用榜新品 {total} 条")
 
 
 def abroad_stats(conn, cfg, today, est_downloads):
@@ -1892,8 +1957,8 @@ def analyze(conn, cfg, today):
         return {"c": country, "dl": round(est_downloads(best[0])) if best else 0,
                 "f": best[1] if best else None, "g": gross}
 
-    model["overseas"], model["by_country"], model["app_info"] = (
-        abroad_lists(conn, cfg, today, abroad, results, summaries, us_row) if coef else ([], {}, {}))
+    model["overseas"], model["by_country"], model["app_info"], model["potential_abroad"] = (
+        abroad_lists(conn, cfg, today, abroad, results, summaries, us_row) if coef else ([], {}, {}, []))
     return results, model
 
 
@@ -1987,10 +2052,42 @@ def abroad_lists(conn, cfg, today, abroad, results, summaries, us_row):
     for rows in by_country.values():
         rows.sort(key=lambda x: x["score"], reverse=True)
 
+    potential = abroad_potential(conn, cfg, today, abroad, in_us, card)
     shown = {r["app_id"] for r in overseas_list}
-    info = {a: cards[a] for rows in by_country.values() for a in (x["id"] for x in rows)
+    info = {a: cards[a] for a in [*(x["id"] for rows in by_country.values() for x in rows), *(p["id"] for p in potential)]
             if a not in in_us and a not in shown and cards.get(a)}
-    return overseas_list, dict(by_country), info
+    return overseas_list, dict(by_country), info, potential
+
+
+def abroad_potential(conn, cfg, today, abroad, in_us, card):
+    """海外的「有潜力的新单品」，和美国同一个口径，按国家分别看：
+    上架半年内，近 30 天里免费榜、畅销榜各至少出现 fresh_repeat_min 天，今天只在其中一个榜上。
+    已经在美国名单里的不重复。返回 [{id, c: [{c, free_days, gross_days, f, g}]}]，按今天最好的名次排。"""
+    f = cfg["filter"]
+    days = int(f.get("fresh_repeat_days") or 180)
+    need = int(f.get("fresh_repeat_min") or 3)
+    since = (dt.date.fromisoformat(today) - dt.timedelta(days=HISTORY_DAYS - 1)).isoformat()
+    hits = defaultdict(list)
+    for r in conn.execute(
+        "SELECT country, app_id, SUM(free_rank IS NOT NULL) AS fd, SUM(grossing_rank IS NOT NULL) AS gd, "
+        "MAX(CASE WHEN date=? THEN free_rank END) AS ft, MAX(CASE WHEN date=? THEN grossing_rank END) AS gt "
+        "FROM granks WHERE date>=? GROUP BY country, app_id "
+        "HAVING fd>=? AND gd>=? AND ((ft IS NULL) != (gt IS NULL))",
+        (today, today, since, need, need),
+    ):
+        if r["app_id"] in in_us or r["app_id"] not in abroad:
+            continue
+        hits[r["app_id"]].append({"c": r["country"], "free_days": r["fd"], "gross_days": r["gd"], "f": r["ft"], "g": r["gt"]})
+    out = []
+    for app_id, rows in hits.items():
+        item = card(app_id)
+        if not item or item["age"] > days:
+            continue
+        rows.sort(key=lambda x: x["f"] or x["g"])
+        out.append({"id": app_id, "c": rows})
+    out.sort(key=lambda p: p["c"][0]["f"] or p["c"][0]["g"])
+    log(f"海外有潜力的新单品 {len(out)} 个")
+    return out
 
 
 # ---------- 输出 ----------
@@ -2039,6 +2136,7 @@ def _delisted_row(row):
         "last_rank": row["last_rank"],
         "found_on": row["found_on"],
         "restored_on": row["restored_on"],
+        "country": row["country"] or "us",
     }
 
 
@@ -2092,6 +2190,77 @@ def _removed_snapshot(conn, cfg, app_id, today):
     return extra
 
 
+def abroad_removed(conn, cfg, today, skip, on_abroad, excluded):
+    """海外：近 30 天在某国榜上至少 5 天、最近 2 天还在，今天哪国都不在榜上，而且美国商店和最后上榜的国家都查不到。
+
+    只在一个国家下架的不算。只看美国商店收录过的应用（apps 表里有的），名字和图标都从那里来。
+    某个国家今天的榜单比最后上榜那天少两成以上，多半是没抓全，这个国家的先不判断。
+    """
+    today_d = dt.date.fromisoformat(today)
+    since = (today_d - dt.timedelta(days=HISTORY_DAYS)).isoformat()
+    recent = (today_d - dt.timedelta(days=2)).isoformat()
+    size = defaultdict(int)
+    for r in conn.execute("SELECT date, country, COUNT(*) AS n FROM granks WHERE date>=? GROUP BY date, country", (recent,)):
+        size[(r["date"], r["country"])] = r["n"]
+    rows = conn.execute(
+        "SELECT app_id, COUNT(DISTINCT date) AS days_on, MAX(date) AS last_seen "
+        "FROM granks WHERE date>=? AND date<? GROUP BY app_id HAVING COUNT(DISTINCT date)>=5 AND MAX(date)>=?",
+        (since, today, recent),
+    ).fetchall()
+    picked = {}
+    for r in rows:
+        if r["app_id"] in skip or r["app_id"] in on_abroad:
+            continue
+        app = conn.execute("SELECT * FROM apps WHERE app_id=?", (r["app_id"],)).fetchone()
+        if not app or developer_blocked(app["developer"], excluded):
+            continue
+        last = min(
+            conn.execute(
+                "SELECT country, genre_id, free_rank, grossing_rank FROM granks WHERE date=? AND app_id=?",
+                (r["last_seen"], r["app_id"]),
+            ).fetchall(),
+            key=lambda x: min(x["free_rank"] or 999, x["grossing_rank"] or 999),
+        )
+        c = last["country"]
+        if size[(today, c)] < size[(r["last_seen"], c)] * 0.8:
+            continue
+        picked[r["app_id"]] = (r, app, last)
+    if not picked:
+        return []
+    gone = set(picked) - set(lookup_apps(cfg["country"], list(picked)))
+    by_c = defaultdict(list)
+    for app_id in gone:
+        by_c[picked[app_id][2]["country"]].append(app_id)
+    for c, ids in by_c.items():
+        gone -= set(lookup_apps(c, ids))
+    out = []
+    for app_id in gone:
+        r, app, last = picked[app_id]
+        on_free = last["free_rank"] and (not last["grossing_rank"] or last["free_rank"] <= last["grossing_rank"])
+        item = {
+            "app_id": app_id,
+            "name": app["name"],
+            "developer": app["developer"],
+            "genre": cfg["genres"].get(last["genre_id"], app["genre"]),
+            "url": app["url"],
+            "icon": app["icon"],
+            "last_seen": r["last_seen"],
+            "days_on": r["days_on"],
+            "last_chart": "免费榜" if on_free else "畅销榜",
+            "last_rank": last["free_rank"] if on_free else last["grossing_rank"],
+            "found_on": today,
+            "country": last["country"],
+        }
+        conn.execute(
+            "INSERT OR REPLACE INTO delisted (app_id, name, developer, genre, url, icon, last_seen, days_on, last_chart, last_rank, found_on, country) "
+            "VALUES (:app_id, :name, :developer, :genre, :url, :icon, :last_seen, :days_on, :last_chart, :last_rank, :found_on, :country)",
+            item,
+        )
+        out.append(item)
+    log(f"海外下架检查 {len(picked)} 个，确认下架 {len(out)} 个")
+    return out
+
+
 def removed_apps(conn, cfg, today):
     """一直在榜、最近还在、今天商店里已经查不到的产品。只是掉出榜单、应用还在的不算下架。
 
@@ -2136,8 +2305,10 @@ def removed_apps(conn, cfg, today):
         if not app or developer_blocked(app["developer"], excluded):
             continue
         picked.append((r, app))
-    stored_ids = [r["app_id"] for r in conn.execute("SELECT app_id FROM delisted")]
+    stored = {r["app_id"]: r["country"] for r in conn.execute("SELECT app_id, country FROM delisted")}
+    stored_ids = list(stored)
     check_ids = stored_ids + [r["app_id"] for r, _ in picked]
+    on_abroad = {r["app_id"] for r in conn.execute("SELECT DISTINCT app_id FROM granks WHERE date=?", (today,))}
     found = None
     if check_ids:
         try:
@@ -2147,7 +2318,7 @@ def removed_apps(conn, cfg, today):
     fresh = []
     if found is not None:
         for app_id in stored_ids:
-            if app_id in found or app_id in on_today:
+            if app_id in found or app_id in on_today or (stored[app_id] and app_id in on_abroad):
                 conn.execute(
                     "UPDATE delisted SET restored_on=COALESCE(restored_on, ?) WHERE app_id=?",
                     (today, app_id),
@@ -2181,6 +2352,11 @@ def removed_apps(conn, cfg, today):
                 item,
             )
             fresh.append(item)
+        skip = set(stored) | {r["app_id"] for r, _ in picked} | on_today
+        try:
+            fresh.extend(abroad_removed(conn, cfg, today, skip, on_abroad, excluded))
+        except Exception as exc:
+            log(f"海外下架检查失败，这次跳过: {exc}")
         conn.commit()
     page = []
     for r in conn.execute("SELECT * FROM delisted ORDER BY days_on DESC, last_rank"):
@@ -2289,9 +2465,48 @@ def overall_fresh(conn, cfg, today):
     return out
 
 
+def merge_fresh(conn, cfg, today, us_fresh):
+    """美国和各国的应用榜新品合成一份：同一个应用一条，countries 里是各国的应用免费榜名次。
+    美国的照旧带 rank 和走势；只在海外上榜的，名字、图标优先用美国商店的，没有就用它上榜国家的。"""
+    today_d = dt.date.fromisoformat(today)
+    out = {}
+    for r in us_fresh:
+        out[r["app_id"]] = {**r, "countries": [{"c": cfg["country"], "rank": r["rank"]}]}
+    for g in conn.execute("SELECT * FROM gfresh WHERE date=? ORDER BY rank", (today,)):
+        item = out.get(g["app_id"])
+        if not item:
+            app = conn.execute("SELECT * FROM apps WHERE app_id=?", (g["app_id"],)).fetchone()
+            # gfresh 里存的是分类编号：各国商店返回的分类名是当地语言
+            gid = g["genre"]
+            genre = cfg["genres"].get(gid) or display_genre(ID_TO_EN.get(gid, ""), cfg["genres"])
+            item = out[g["app_id"]] = {
+                "app_id": g["app_id"],
+                "name": (app and app["name"]) or g["name"],
+                "developer": (app and app["developer"]) or g["developer"],
+                "genre": genre,
+                "url": (app and app["url"]) or g["url"],
+                "icon": (app and app["icon"]) or g["icon"],
+                "rank": None,
+                "release_date": g["release_date"],
+                "age": (today_d - dt.date.fromisoformat(g["release_date"])).days,
+                "rating": app["rating"] if app else None,
+                "rating_count": app["rating_count"] if app else None,
+                "free_history": [],
+                "countries": [],
+            }
+        item["countries"].append({"c": g["country"], "rank": g["rank"]})
+    us = [r for r in out.values() if r["rank"]]
+    abroad = sorted((r for r in out.values() if not r["rank"]),
+                    key=lambda r: (-len(r["countries"]), r["countries"][0]["rank"]))
+    if abroad:
+        log(f"海外应用榜新品 {len(abroad)} 个（美国榜上没有的）")
+    return [*us, *abroad]
+
+
 def write_latest(conn, results, model, cfg, today, removed=None, fresh=None):
     overseas_items = model.get("overseas", [])
     by_country, app_info = model.get("by_country", {}), model.get("app_info", {})
+    potential_abroad = model.get("potential_abroad", [])
     scanned = conn.execute(
         "SELECT COUNT(DISTINCT app_id) AS n FROM ranks WHERE date=? AND country=?",
         (today, cfg["country"]),
@@ -2301,7 +2516,7 @@ def write_latest(conn, results, model, cfg, today, removed=None, fresh=None):
     ).fetchone()["n"]
     top, top_rule = pick_top(results, cfg)
     gcfg = cfg.get("global", {})
-    model = {k: v for k, v in model.items() if k not in ("overseas", "by_country", "app_info")}
+    model = {k: v for k, v in model.items() if k not in ("overseas", "by_country", "app_info", "potential_abroad")}
     payload = {
         "date": today,
         "generated_at": dt.datetime.now(BJT).replace(tzinfo=None).isoformat(timespec="seconds"),
@@ -2333,6 +2548,7 @@ def write_latest(conn, results, model, cfg, today, removed=None, fresh=None):
         "overseas": overseas_items,
         "by_country": by_country,
         "app_info": app_info,
+        "potential_abroad": potential_abroad,
     }
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     LATEST_JS.write_text(
@@ -2373,7 +2589,9 @@ def notify_feishu(results, cfg, today, removed=None):
         extra = len(removed) - len(shown)
         lines.append("**一直在榜，今天已下架**\n" + "\n".join(
             f"⚠️ [{a['name']}]({a['url']})　{a['genre']}　"
-            f"近 30 天在榜 {a['days_on']} 天，最近 {(a['last_seen'] or '')[5:]} 还在{a['last_chart']}"
+            f"近 30 天在榜 {a['days_on']} 天，最近 {(a['last_seen'] or '')[5:]} 还在"
+            + (f"{a['country'].upper()} " if a.get("country") else "")
+            + f"{a['last_chart']}"
             + (f" #{a['last_rank']}" if a.get("last_rank") else "")
             for a in shown
         ) + (f"\n还有 {extra} 个" if extra else ""))
@@ -2436,6 +2654,7 @@ def prune(conn, cfg, today):
     country_cutoff = (dt.date.fromisoformat(today) - dt.timedelta(days=keep - 1)).isoformat()
     n += conn.execute("DELETE FROM granks WHERE date < ?", (country_cutoff,)).rowcount
     n += conn.execute("DELETE FROM overlaps WHERE date < ?", (country_cutoff,)).rowcount
+    n += conn.execute("DELETE FROM gfresh WHERE date < ?", (today,)).rowcount
     for table in ("apps", "iap", "info"):
         conn.execute(f"DELETE FROM {table} WHERE app_id NOT IN (SELECT app_id FROM ranks UNION SELECT app_id FROM granks)")
     conn.commit()
@@ -2527,7 +2746,7 @@ def main():
         except Exception as exc:
             log(f"模型对比失败: {exc}")
     log(f"符合条件 {len(results)} 个" + (f"，海外机会 {len(model['overseas'])} 个" if model["overseas"] else ""))
-    fresh = overall_fresh(conn, cfg, today) if STORE == "ios" else []
+    fresh = merge_fresh(conn, cfg, today, overall_fresh(conn, cfg, today)) if STORE == "ios" else []
     write_latest(conn, results, model, cfg, today, removed, fresh)
 
     if not args.no_fetch:

@@ -479,7 +479,7 @@
 
   // 点功能卡进二级页，这组应用按得分排；名次跟着当前视图（美国 / 海外最好国家 / 选中的国家）
   function themePageHtml() {
-    const back = '<button type="button" class="pill-btn sc-back" data-theme-back><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>返回功能聚合</button>';
+    const back = '<button type="button" class="pill-btn sc-sub-back" data-theme-back><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>返回功能聚合</button>';
     const g = themeGroups().find((x) => x.name === themePage);
     if (!g) return `<div class="sc-sub-bar">${back}</div><p class="sc-theme-empty">今天的数据里没有「${esc(themePage === NONE ? '未归类' : themePage)}」这组了，回功能聚合看看</p>`;
     const usView = !hasGlobal() || view === 'us';
@@ -591,9 +591,9 @@
       hasGlobal() ? kpi('多国畅销', gross, '个', '在 2 个以上国家进了分类畅销榜前 10 的候选') : '',
       enough ? kpi('7 日上升', rising, '个', '畅销榜名次比一周前更靠前，或新进榜')
         : kpi('90 天内上线', fresh, '个', `7 日变化要积累 7 天数据，目前 ${D.history_days} 天`),
-      go('scFreshOpen', 'sc-kpi-fresh', '应用榜新品', '美国应用免费榜里，上线不超过 90 天。点开可去商店体验'),
-      go('scPotOpen', 'sc-kpi-pot', '有潜力的新单品', '上架半年内，近 30 天两个榜都反复出现，今天还在其中一个榜上'),
-      go('scAlertOpen', 'sc-kpi-alert', '突然下架', '近 30 天一直在榜、后来商店里查不到的产品。重新上架的会标成恢复上架'),
+      go('scFreshOpen', 'sc-kpi-fresh', '应用榜新品', `${hasGlobal() ? '美国和各国' : '美国'}应用免费榜里，上线不超过 90 天。点开可按国家筛，也可去商店体验`),
+      go('scPotOpen', 'sc-kpi-pot', '有潜力的新单品', `上架半年内，近 30 天两个榜都反复出现，今天还在其中一个榜上${hasGlobal() ? '。美国加海外，海外按国家分别看' : ''}`),
+      go('scAlertOpen', 'sc-kpi-alert', '突然下架', `近 30 天一直在榜、后来商店里查不到的产品${hasGlobal() ? '，海外的要美国商店也查不到' : ''}。重新上架的会标成恢复上架`),
     ].join('');
   }
 
@@ -625,22 +625,58 @@
     return { on: on.join('、'), miss: miss.join('、'), best };
   }
 
+  // 三个监控栏目都有美国和海外：all / us / abroad / 国家代码，每次打开弹窗回到「全部」
+  const monPick = { fresh: 'all', pot: 'all', alert: 'all' };
+  const monCs = {
+    fresh: (r) => (r.countries || [{ c: 'us', rank: r.rank }]).map((x) => x.c),
+    pot: (r) => (r.pc ? r.pc.map((x) => x.c) : ['us']),
+    alert: (r) => [r.country || 'us'],
+  };
+  const monHit = (cs, pick) => (pick === 'all' || (pick === 'abroad' ? cs.some((c) => c !== 'us') : cs.includes(pick)));
+  const monRows = (kind, rows) => rows.filter((r) => monHit(monCs[kind](r), monPick[kind]));
+  // 选了某个国家就看这个国家；否则美国优先，没有美国看第一个
+  const monCountry = (list, pick) => list.find((x) => x.c === pick)
+    || (pick === 'abroad' ? list.find((x) => x.c !== 'us') : list.find((x) => x.c === 'us')) || list[0];
+  const flagTxt = (c) => (c === 'tw' ? 'TW ' : flagPre(c));
+  const flagsOf = (cs) => (cs.length > 4 ? `${cs.slice(0, 4).map(flagTxt).join('')}+${cs.length - 4}` : cs.map(flagTxt).join(''));
+  function monBar(kind, rows) {
+    if (!hasGlobal()) return '';
+    const n = { all: rows.length, us: 0, abroad: 0 };
+    const per = {};
+    rows.forEach((r) => {
+      const cs = monCs[kind](r);
+      if (cs.includes('us')) n.us++;
+      if (cs.some((c) => c !== 'us')) n.abroad++;
+      cs.forEach((c) => { if (c !== 'us') per[c] = (per[c] || 0) + 1; });
+    });
+    const chip = (v, label, k) => `<button type="button" class="sc-chip${monPick[kind] === v ? ' active' : ''}" data-mon-pick="${v}">${label}<small>${k}</small></button>`;
+    return `<div class="sc-mon-bar">${chip('all', '全部', n.all)}${chip('us', `${flagPre('us')}美国`, n.us)}${chip('abroad', '海外', n.abroad)}<i></i>${
+      Object.entries(per).sort((a, b) => b[1] - a[1]).map(([c, k]) => chip(c, `${flagPre(c)}${esc(cname(c))}`, k)).join('')}</div>`;
+  }
+
   function fillFresh() {
     if (!freshDlg) return;
+    const pick = monPick.fresh;
+    const rows = monRows('fresh', freshRows);
     freshDlg.innerHTML = `<div class="sc-dh sc-pot-head">
-        <div><b>应用榜新品</b><span>${freshRows.length} 个 · 美国应用免费榜里，上线不超过 90 天</span></div>
+        <div><b>应用榜新品</b><span>${rows.length} 个 · ${hasGlobal() ? '美国和各国' : '美国'}应用免费榜（不含游戏）里，上线不超过 90 天</span></div>
         <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
       </div>
-      <div class="sc-dbody">${freshRows.length ? `<ul class="sc-pot-rows">${freshRows.map((r) => `<li><button type="button" class="sc-pot-row sc-fresh-row" data-open="${esc(r.app_id)}">
+      <div class="sc-dbody">${monBar('fresh', freshRows)}${rows.length ? `<ul class="sc-pot-rows">${rows.map((r) => {
+        const list = r.countries || [{ c: 'us', rank: r.rank }];
+        const at = monCountry(list, pick);
+        return `<li><button type="button" class="sc-pot-row sc-fresh-row" data-open="${esc(r.app_id)}">
           <img src="${esc(r.icon)}" alt="" />
           <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre || '')}</small>
-          <em>上线 ${r.age != null ? `${r.age} 天` : '—'}${r.release_date ? ` · ${esc(r.release_date.slice(2))}` : ''}</em></span>
-          <span class="sc-pot-rank"><b>应用榜 #${r.rank}</b><small>查看详情</small></span>
-        </button></li>`).join('')}</ul>` : `<p class="sc-pot-empty">今天应用免费榜里没有 90 天内上架的新品</p>`}</div>`;
+          <em>上线 ${r.age != null ? `${r.age} 天` : '—'}${r.release_date ? ` · ${esc(r.release_date.slice(2))}` : ''}${hasGlobal() ? ` · ${flagsOf(list.map((x) => x.c))}` : ''}</em></span>
+          <span class="sc-pot-rank"><b>${hasGlobal() ? flagTxt(at.c) : ''}应用榜 #${at.rank}</b><small>${list.length > 1 ? `${list.length} 国上榜` : '查看详情'}</small></span>
+        </button></li>`;
+      }).join('')}</ul>` : `<p class="sc-pot-empty">今天应用免费榜里没有 90 天内上架的新品</p>`}</div>`;
   }
 
   function openFresh() {
     if (!freshDlg) return;
+    monPick.fresh = 'all';
     fillFresh();
     document.documentElement.classList.add('dlg-lock');
     if (!freshDlg.open) freshDlg.showModal();
@@ -659,7 +695,11 @@
   function renderPotential() {
     const btn = document.getElementById('scPotOpen');
     const rows = !D || isGp() ? [] : candidates().filter(promisingHeld);
-    potRows = rows.slice().sort((a, b) => potToday(a).best - potToday(b).best);
+    // 海外的同一口径由 scout.py 按国家算好；pc 是各国的天数和今天的名次
+    const abroad = !D || isGp() ? [] : (D.potential_abroad || [])
+      .map((p) => { const r = lookup(p.id); return r && !developerBlocked(r.developer) ? { ...r, pc: p.c } : null; })
+      .filter(Boolean);
+    potRows = [...rows.slice().sort((a, b) => potToday(a).best - potToday(b).best), ...abroad];
     if (!btn) return;
     btn.hidden = isGp();
     const n = btn.querySelector('b');
@@ -669,24 +709,33 @@
 
   function fillPotential() {
     if (!potDlg) return;
+    const pick = monPick.pot;
+    const rows = monRows('pot', potRows);
+    const row = (r) => {
+      if (r.pc) {
+        const x = monCountry(r.pc, pick);
+        return `<em>${flagTxt(x.c)}${esc(cname(x.c))}近 30 天免费榜 ${x.free_days} 天、畅销榜 ${x.gross_days} 天</em></span>
+          <span class="sc-pot-rank"><b>今天在${x.g ? `畅销 #${x.g}` : `免费 #${x.f}`}</b><small>${x.g ? '不在免费榜' : '不在畅销榜'}${r.pc.length > 1 ? ` · ${r.pc.length} 国` : ''}</small></span>`;
+      }
+      const t = potToday(r);
+      const w = r.watch;
+      return `<em>${hasGlobal() ? `${flagTxt('us')}美国` : ''}近 30 天免费榜 ${w.free_days} 天、畅销榜 ${w.gross_days} 天</em></span>
+          <span class="sc-pot-rank"><b>今天在${esc(t.on)}</b><small>${esc(t.miss)}</small></span>`;
+    };
     potDlg.innerHTML = `<div class="sc-dh sc-pot-head">
-        <div><b>有潜力的新单品</b><span>${potRows.length} 个 · 今天还在其中一个榜上，另一个榜先空着</span></div>
+        <div><b>有潜力的新单品</b><span>${rows.length} 个 · 今天还在其中一个榜上，另一个榜先空着${hasGlobal() ? '。海外按国家分别看，名次是分类榜' : ''}</span></div>
         <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
       </div>
-      <div class="sc-dbody">${potRows.length ? `<ul class="sc-pot-rows">${potRows.map((r) => {
-        const t = potToday(r);
-        const w = r.watch;
-        return `<li><button type="button" class="sc-pot-row" data-open="${r.app_id}">
+      <div class="sc-dbody">${monBar('pot', potRows)}${rows.length ? `<ul class="sc-pot-rows">${rows.map((r) => `<li><button type="button" class="sc-pot-row" data-open="${esc(r.app_id)}">
           <img src="${esc(r.icon)}" alt="" />
           <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre)} · 上架 ${r.age} 天</small>
-          <em>近 30 天免费榜 ${w.free_days} 天、畅销榜 ${w.gross_days} 天</em></span>
-          <span class="sc-pot-rank"><b>今天在${esc(t.on)}</b><small>${esc(t.miss)}</small></span>
-        </button></li>`;
-      }).join('')}</ul>` : `<p class="sc-pot-empty">今天没有这类新品</p>`}</div>`;
+          ${row(r)}
+        </button></li>`).join('')}</ul>` : `<p class="sc-pot-empty">今天没有这类新品</p>`}</div>`;
   }
 
   function openPotential() {
     if (!potDlg) return;
+    monPick.pot = 'all';
     fillPotential();
     document.documentElement.classList.add('dlg-lock');
     if (!potDlg.open) potDlg.showModal();
@@ -722,18 +771,20 @@
 
   function fillAlerts() {
     if (!alertDlg) return;
+    const rows = monRows('alert', alertRows);
     alertDlg.innerHTML = `<div class="sc-dh sc-pot-head">
-        <div><b>突然下架</b><span>${alertRows.length} 个 · 近 30 天一直在榜，后来商店里查不到。重新上架的标成恢复上架</span></div>
+        <div><b>突然下架</b><span>${rows.length} 个 · 近 30 天一直在榜，后来商店里查不到${hasGlobal() ? '（海外的要美国商店和它上榜的国家都查不到）' : ''}。重新上架的标成恢复上架</span></div>
         <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
       </div>
-      <div class="sc-dbody">${alertRows.length ? `<ul class="sc-pot-rows">${alertRows.map((r) => {
+      <div class="sc-dbody">${monBar('alert', alertRows)}${rows.length ? `<ul class="sc-pot-rows">${rows.map((r) => {
         const back = !!r.restored_on;
+        const where = hasGlobal() && r.country && r.country !== 'us' ? `${flagTxt(r.country)}${cname(r.country)}` : '';
         return `<li><button type="button" class="sc-pot-row sc-alert-row${back ? ' is-back' : ''}" data-open="${esc(r.app_id)}">
           <img src="${esc(r.icon)}" alt="" />
           <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre || '')}</small>
           <em>${back
             ? `${esc((r.restored_on || '').slice(5))} 恢复上架。下架前近 30 天在榜 ${r.days_on} 天`
-            : `近 30 天在榜 ${r.days_on} 天，${esc((r.last_seen || '').slice(5))} 还在${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}`}</em></span>
+            : `近 30 天在榜 ${r.days_on} 天，${esc((r.last_seen || '').slice(5))} 还在${esc(where)}${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}`}</em></span>
           <span class="sc-pot-rank"><b>${back ? '恢复上架' : '已下架'}</b><small>查看详情</small></span>
         </button></li>`;
       }).join('')}</ul>` : `<p class="sc-pot-empty">近 30 天没有下架</p>`}</div>`;
@@ -741,6 +792,7 @@
 
   function openAlerts() {
     if (!alertDlg) return;
+    monPick.alert = 'all';
     fillAlerts();
     document.documentElement.classList.add('dlg-lock');
     if (!alertDlg.open) alertDlg.showModal();
@@ -905,6 +957,7 @@
   }
 
   function openRemoved(r) {
+    const abroad = !!(r.country && r.country !== 'us');
     const items = Array.isArray(r.items) ? r.items : [];
     const view = { ...r, items, history: r.history || [], free_history: r.free_history || [], max_price: r.max_price || 0, min_price: r.min_price || 0 };
     const priced = items.length > 0;
@@ -921,12 +974,12 @@
       </div>` : ''}
       <div class="sc-tiles">
         <div class="sc-tile key"><span>下架前在榜</span><b>${r.days_on || 0}<small> 天</small></b><em>近 30 天</em></div>
-        <div class="sc-tile"><span>最后出现</span><b>${esc((r.last_seen || '').slice(5) || '—')}</b><em>${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}</em></div>
+        <div class="sc-tile"><span>最后出现</span><b>${esc((r.last_seen || '').slice(5) || '—')}</b><em>${abroad ? `${flagTxt(r.country)}${esc(cname(r.country))}` : ''}${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}</em></div>
         <div class="sc-tile"><span>最贵内购</span><b class="money">${priced ? money(view.max_price) : '—'}</b><em>${priced ? `最低 ${money(view.min_price)} · ${priceInfo(view).tiers} 档` : '下架前没有记下价格'}</em></div>
         <div class="sc-tile"><span>上线</span><b>${r.age != null ? `${r.age}<small> 天</small>` : '—'}</b><em>${esc(r.release_date || (r.restored_on ? '已恢复上架' : '商店里已经查不到'))}</em></div>
       </div>
       <div class="sc-cols"><div class="sc-col">
-      <div class="sc-blk sc-blk-why"><div class="sec-h">为什么在这里</div><ul class="sc-why"><li><span>近 30 天在分类榜 <b>${r.days_on || 0}</b> 天，${esc((r.last_seen || '').slice(5))} 还在${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}。${r.restored_on ? `${esc((r.restored_on || '').slice(5))} 商店里又能查到，标成恢复上架。` : '后来商店里查不到，所以从主列表拿掉了。'}</span></li></ul></div>
+      <div class="sc-blk sc-blk-why"><div class="sec-h">为什么在这里</div><ul class="sc-why"><li><span>近 30 天在分类榜 <b>${r.days_on || 0}</b> 天，${esc((r.last_seen || '').slice(5))} 还在${abroad ? esc(cname(r.country)) : ''}${esc(r.last_chart || '榜')}${r.last_rank ? ` #${r.last_rank}` : ''}。${r.restored_on ? `${esc((r.restored_on || '').slice(5))} 商店里又能查到，标成恢复上架。` : abroad ? `后来各国榜上都没有了，美国商店和${esc(cname(r.country))}商店也都查不到。` : '后来商店里查不到，所以从主列表拿掉了。'}</span></li></ul></div>
       <div class="sc-blk sc-blk-chart"><div class="sec-h">30 日排名走势</div>${view.history.length >= 2 ? chart(view) : '<div class="sc-spark-na" style="padding:22px 0;text-align:center">下架前没有留下排名走势</div>'}</div>
       </div><div class="sc-col">
       <div class="sc-blk sc-blk-iap"><div class="sec-h">内购价格<small>下架前记下的美国商店价格</small></div>
@@ -946,7 +999,9 @@
   }
 
   function openOverallFresh(r) {
-    const view = { ...r, items: [], history: r.history || [], free_history: r.free_history || [], countries: r.countries || [] };
+    const list = r.countries || [{ c: 'us', rank: r.rank }];
+    const top = list.find((x) => x.c === 'us') || list[0];
+    const view = { ...r, items: [], history: r.history || [], free_history: r.free_history || [], countries: [] };
     dlg.innerHTML = `
       <div class="sc-dh">
         <img src="${esc(r.icon)}" alt="" />
@@ -955,14 +1010,15 @@
       </div>
       <div class="sc-dbody">
       <div class="sc-tiles">
-        <div class="sc-tile key"><span>应用免费榜</span><b>#${r.rank}</b><em>今天 · 不含游戏</em></div>
+        <div class="sc-tile key"><span>${r.rank ? '应用免费榜' : `${flagTxt(top.c)}${esc(cname(top.c))}应用免费榜`}</span><b>#${top.rank}</b><em>今天 · 不含游戏${list.length > 1 ? ` · ${list.length} 国上榜` : ''}</em></div>
         <div class="sc-tile"><span>评分</span><b>${r.rating_count ? (r.rating || 0).toFixed(1) : '—'}</b><em>${r.rating_count ? `${Number(r.rating_count).toLocaleString()} 条` : '还没有足够评分'}</em></div>
         <div class="sc-tile"><span>最贵内购</span><b class="money">—</b><em>没进畅销榜，没有记下价格</em></div>
         <div class="sc-tile"><span>上线</span><b>${r.age != null ? `${r.age}<small> 天</small>` : '—'}</b><em>${esc(r.release_date || '')}</em></div>
       </div>
       <div class="sc-cols"><div class="sc-col">
-      <div class="sc-blk sc-blk-why"><div class="sec-h">为什么在这里</div><ul class="sc-why"><li><span>今天在美国应用免费榜第 <b>${r.rank}</b> 名，上线 <b>${r.age}</b> 天。这一栏只收这张榜里上架不超过 90 天的新品。主列表还要同时上畅销榜、有内购，所以它单独放在这里。</span></li></ul></div>
-      <div class="sc-blk sc-blk-chart"><div class="sec-h">30 日排名走势<small>下面是含游戏的免费总榜名次</small></div>${chart(view, '总榜')}</div>
+      <div class="sc-blk sc-blk-why"><div class="sec-h">为什么在这里</div><ul class="sc-why"><li><span>今天在${r.rank ? '美国' : esc(cname(top.c))}应用免费榜第 <b>${top.rank}</b> 名，上线 <b>${r.age}</b> 天。这一栏只收这张榜里上架不超过 90 天的新品。主列表还要同时上畅销榜、有内购，所以它单独放在这里。</span></li></ul></div>
+      ${list.length > 1 ? `<div class="sc-blk"><div class="sec-h">各国应用免费榜<small>不含游戏，今天</small></div><ul class="sc-why">${list.map((x) => `<li><span>${flagTxt(x.c)}${esc(cname(x.c))} <b>#${x.rank}</b></span></li>`).join('')}</ul></div>` : ''}
+      ${r.rank ? `<div class="sc-blk sc-blk-chart"><div class="sec-h">30 日排名走势<small>下面是美国含游戏的免费总榜名次</small></div>${chart(view, '总榜')}</div>` : ''}
       </div><div class="sc-col">
       <div class="sc-blk sc-blk-iap"><div class="sec-h">内购价格<small>App Store 页面原顺序，最多 10 个</small></div>
         <div class="sc-spark-na">没有抓到内购信息</div>
@@ -1284,6 +1340,15 @@
     });
     potDlg.addEventListener('close', releaseLock);
   }
+  [[freshDlg, 'fresh', () => fillFresh()], [potDlg, 'pot', () => fillPotential()], [alertDlg, 'alert', () => fillAlerts()]].forEach(([d, kind, fill]) => {
+    d?.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-mon-pick]');
+      if (!b) return;
+      monPick[kind] = b.dataset.monPick;
+      fill();
+      d.querySelector('.sc-dbody').scrollTop = 0;
+    });
+  });
   // 外壳在地址变化（含浏览器后退）和切换侧边栏时都会发 hub:tab
   window.addEventListener('hub:tab', syncTheme);
   if (alertDlg) {

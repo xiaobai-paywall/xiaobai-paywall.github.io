@@ -68,10 +68,14 @@
 #scanFreshDlg .sc-pot-main small,
 #scanFreshDlg .sc-pot-main em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-pot-head .sc-us-gap { color: #fdba74; font-weight: 600; }
+/* 三个监控弹窗顶部：全部 / 美国 / 海外 / 各国 */
+.sc-mon-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 var(--sp-3); }
+.sc-mon-bar .sc-chip { padding: 4px 10px; font-size: var(--fs-2); }
+.sc-mon-bar i { width: 1px; height: 18px; margin: 0 4px; background: var(--line-soft); }
 /* 功能二级页：一行一个应用，列和原来的主表一致；进二级页时藏起指标、新品和视图切换 */
 .sc-sub :is(#scKpis, #scTop, #scViews, .sc-note) { display: none; }
 .sc-sub-bar { margin-bottom: var(--sp-4); }
-.sc-back svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sc-sub-back svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .sc-sub-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-3) var(--sp-6); margin-bottom: var(--sp-3); }
 .sc-sub-head h3 { margin: 0; font-size: 22px; font-weight: 800; color: rgb(var(--brand-rgb)); letter-spacing: -.01em; }
 .sc-sub-head span { display: block; margin-top: 4px; font-size: var(--fs-2); color: var(--text-3); }
