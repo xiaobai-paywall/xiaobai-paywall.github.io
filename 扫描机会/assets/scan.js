@@ -35,8 +35,10 @@
   const dlg = document.getElementById('scanDlg');
   const freshDlg = document.getElementById('scanFreshDlg');
   const potDlg = document.getElementById('scanPotDlg');
-  const themeDlg = document.getElementById('scanThemeDlg');
-  let themeOpenName = '';
+  // 功能二级页：地址是 #/scan/theme/<视图>/<功能名>，刷新和浏览器后退都能回到原处
+  let themePage = '';
+  let themeFromList = false;
+  let listScroll = 0;
   const alertDlg = document.getElementById('scanAlertDlg');
   let freshRows = [];
   let potRows = [];
@@ -424,6 +426,8 @@
 
   function renderThemes() {
     const box = document.getElementById('scThemes');
+    root.classList.toggle('sc-sub', !!themePage);
+    if (themePage) { box.innerHTML = themePageHtml(); return; }
     box.classList.toggle('open', themesOpen);
     const all = themeGroups();
     const multi = all.filter((g) => g.name !== NONE && g.apps.length >= 2);
@@ -473,11 +477,11 @@
       </div>`;
   }
 
-  // 点功能卡弹出这组应用，按得分排；名次跟着当前视图（美国 / 海外最好国家 / 选中的国家）
-  function fillTheme() {
-    if (!themeDlg) return;
-    const g = themeGroups().find((x) => x.name === themeOpenName);
-    if (!g) { themeDlg.close(); return; }
+  // 点功能卡进二级页，这组应用按得分排；名次跟着当前视图（美国 / 海外最好国家 / 选中的国家）
+  function themePageHtml() {
+    const back = '<button type="button" class="pill-btn sc-back" data-theme-back><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>返回功能聚合</button>';
+    const g = themeGroups().find((x) => x.name === themePage);
+    if (!g) return `<div class="sc-sub-bar">${back}</div><p class="sc-theme-empty">今天的数据里没有「${esc(themePage === NONE ? '未归类' : themePage)}」这组了，回功能聚合看看</p>`;
     const usView = !hasGlobal() || view === 'us';
     const abroad = hasGlobal() && view === 'abroad';
     const scope = usView ? '美国榜' : abroad ? '没进美国名单的海外应用' : `${cname(view)}榜单`;
@@ -508,11 +512,17 @@
       ...(enoughHistory() ? [['7 日', '64px', deltaBadge], ['走势', '110px', (r) => spark(r.history), '近 30 日分类畅销榜名次']] : []),
     ];
     const tpl = `minmax(260px, 1fr) 110px 84px ${cols.map((c) => c[1]).join(' ')}`;
-    themeDlg.innerHTML = `<div class="sc-dh sc-pot-head">
-        <div><b>${esc(g.name === NONE ? '未归类' : g.name)}</b><span>${rows.length} 个应用 · ${g.devs} 个开发者 · ${esc(scope)}${tag}</span></div>
-        <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
+    const where = (c) => (!abroad || !c ? '' : c === 'tw' ? 'TW ' : flagPre(c));
+    return `<div class="sc-sub-bar">${back}</div>
+      <div class="sc-sub-head">
+        <div><h3>${esc(g.name === NONE ? '未归类' : g.name)}</h3><span>${rows.length} 个应用 · ${g.devs} 个开发者 · ${esc(scope)}${tag}</span></div>
+        <dl class="sc-theme-stats">
+          <div title="这组里分类免费榜最靠前的名次${abroad && g.freeC ? `（${cname(g.freeC)}）` : ''}"><dt>分类免费</dt><dd>${Number.isFinite(g.freeBest) ? `${where(g.freeC)}#${g.freeBest}` : '—'}</dd></div>
+          <div title="这组里分类畅销榜最靠前的名次${abroad && g.bestC ? `（${cname(g.bestC)}）` : ''}"><dt>分类畅销</dt><dd>${g.best < 9999 ? `${where(g.bestC)}#${g.best}` : '—'}</dd></div>
+          <div title="内购价格区间 ${money(g.lo)}–${money(g.hi)}"><dt>最贵内购</dt><dd class="money">${money(g.hi)}</dd></div>
+        </dl>
       </div>
-      <div class="sc-dbody" style="--tr-cols:${tpl}">
+      <div class="sc-sub-table" style="--tr-cols:${tpl}">
         <div class="sc-tr sc-tr-h"><span>应用</span><span>分类</span><span>上线</span>${cols.map(([t, , , tip]) => `<span${tip ? ` title="${esc(tip)}"` : ''}>${esc(t)}</span>`).join('')}</div>
         ${rows.map((r) => `<button type="button" class="sc-tr" data-open="${esc(r.app_id)}">
             <span class="sc-tr-app"><img src="${esc(r.icon)}" alt="" loading="lazy" /><span><b>${esc(r.name)}${badge(r)}</b><small>${esc(r.developer)}</small></span></span>
@@ -523,12 +533,46 @@
       </div>`;
   }
 
+  const SUB_RE = /^#\/scan\/theme\/([^/]+)\/(.+)$/;
+  const listHash = () => location.href.split('#')[0] + '#/scan';
+
   function openTheme(name) {
-    if (!themeDlg) return;
-    themeOpenName = name;
-    fillTheme();
-    document.documentElement.classList.add('dlg-lock');
-    if (!themeDlg.open) themeDlg.showModal();
+    listScroll = scrollY;
+    themeFromList = true;
+    location.hash = `#/scan/theme/${encodeURIComponent(view)}/${encodeURIComponent(name)}`;
+  }
+
+  function closeTheme() {
+    if (!themePage) return;
+    if (themeFromList) { history.back(); return; }
+    history.replaceState(null, '', listHash());
+    syncTheme();
+  }
+
+  // 切换平台或视图时回到功能聚合，不改动浏览器历史
+  function leaveTheme() {
+    if (!themePage) return;
+    themePage = '';
+    themeFromList = false;
+    history.replaceState(null, '', listHash());
+  }
+
+  function syncTheme() {
+    if (!D) return;
+    const m = location.hash.match(SUB_RE);
+    let name = '';
+    if (m) {
+      const v = decodeURIComponent(m[1]);
+      const ok = v === 'us' || (hasGlobal() && (v === 'abroad' || (D.by_country || {})[v]));
+      if (ok) { view = v; name = decodeURIComponent(m[2]); }
+    }
+    if (name === themePage && !name) return;
+    const wasSub = !!themePage;
+    themePage = name;
+    if (!name) themeFromList = false;
+    render();
+    if (name) scrollTo({ top: 0, behavior: 'instant' });
+    else if (wasSub) scrollTo({ top: listScroll, behavior: 'instant' });
   }
 
   function renderKpis() {
@@ -1115,6 +1159,7 @@
       // 两个平台的分类和功能不一样，切换后从「全部」开始
       themesOpen = true;
       view = 'us';
+      leaveTheme();
       mount();
       return;
     }
@@ -1125,11 +1170,12 @@
     const copyOpen = e.target.closest('[data-copy-open]');
     if (copyOpen) { navigator.clipboard?.writeText(copyOpen.dataset.copyOpen); return; }
     if (e.target.closest('.sc-top a')) return;
+    if (e.target.closest('[data-theme-back]')) { closeTheme(); return; }
     if (e.target.closest('[data-themes-toggle]')) { themesOpen = !themesOpen; renderThemes(); return; }
     const theme = e.target.closest('[data-theme]');
     if (theme) { openTheme(theme.dataset.theme); return; }
     const vw = e.target.closest('[data-view]');
-    if (vw) { view = vw.dataset.view; themesOpen = true; render(); return; }
+    if (vw) { view = vw.dataset.view; themesOpen = true; leaveTheme(); render(); return; }
     const card = e.target.closest('[data-open]');
     if (card) openDetail(card.dataset.open);
   });
@@ -1158,7 +1204,7 @@
     (menu.querySelector('[aria-selected="true"]') || menu.querySelector('[role=option]')).focus();
   };
   const ddPick = (key, v) => {
-    if (key === 'country') { view = v || 'us'; themesOpen = true; }
+    if (key === 'country') { view = v || 'us'; themesOpen = true; leaveTheme(); }
     render();
     root.querySelector(`[data-dd="${key}"] .sc-dd-btn`)?.focus();
   };
@@ -1238,16 +1284,8 @@
     });
     potDlg.addEventListener('close', releaseLock);
   }
-  if (themeDlg) {
-    themeDlg.addEventListener('click', (e) => {
-      const b = themeDlg.getBoundingClientRect();
-      const outside = e.target === themeDlg && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom);
-      if (outside || e.target.closest('[data-close]')) { themeDlg.close(); return; }
-      const card = e.target.closest('[data-open]');
-      if (card) openDetail(card.dataset.open);
-    });
-    themeDlg.addEventListener('close', releaseLock);
-  }
+  // 外壳在地址变化（含浏览器后退）和切换侧边栏时都会发 hub:tab
+  window.addEventListener('hub:tab', syncTheme);
   if (alertDlg) {
     alertDlg.addEventListener('click', (e) => {
       const b = alertDlg.getBoundingClientRect();

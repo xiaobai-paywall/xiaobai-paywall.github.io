@@ -7,7 +7,8 @@
   const $$ = (s) => [...document.querySelectorAll(s)];
   const fromHash = () => (location.hash.match(/^#\/(\w+)/) || [])[1];
 
-  function go(id) {
+  // reset：从侧边栏点进来时回到这个功能的首页，丢掉 #/scan/... 这类二级页地址
+  function go(id, reset) {
     if (!TABS[id]) id = DEFAULT;
     $$('.nav .tab').forEach((t) => {
       const on = t.dataset.tab === id;
@@ -18,7 +19,7 @@
     document.body.dataset.tab = id;
     document.title = `${TABS[id]} · 商业变现`;
     // 页面有 <base href>，必须拼完整地址，否则会跳到 订阅页图库/ 下面
-    history.replaceState(null, '', location.href.split('#')[0] + '#/' + id);
+    if (reset || fromHash() !== id) history.replaceState(null, '', location.href.split('#')[0] + '#/' + id);
     window.dispatchEvent(new CustomEvent('hub:tab', { detail: id }));
     if (matchMedia('(max-width: 640px)').matches) scrollTo({ top: 0, behavior: 'instant' });
   }
@@ -38,7 +39,7 @@
 
   document.querySelector('.nav').addEventListener('click', (e) => {
     const t = e.target.closest('.tab');
-    if (t) go(t.dataset.tab);
+    if (t) go(t.dataset.tab, true);
   });
   window.addEventListener('hashchange', () => go(fromHash()));
   window.hubGo = go;
