@@ -69,9 +69,9 @@
 #scanFreshDlg .sc-pot-main em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-pot-head .sc-us-gap { color: #fdba74; font-weight: 600; }
 /* 功能弹窗：一行一个应用，列和主表一致 */
-#scanThemeDlg { width: min(1120px, calc(100vw - 32px)); }
+#scanThemeDlg { width: min(1400px, calc(100vw - 32px)); max-width: none; }
 .sc-tr {
-  display: grid; grid-template-columns: minmax(0, 1fr) 96px 78px 150px 110px 130px 52px; align-items: center; gap: 12px;
+  display: grid; grid-template-columns: var(--tr-cols); align-items: center; gap: 14px;
   width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line-faint); background: none; color: var(--text);
   font: inherit; text-align: left; cursor: pointer;
 }
@@ -87,6 +87,9 @@ button.sc-tr:hover { background: rgba(var(--brand-rgb),.06); }
 .sc-tr-app b .sc-solo, .sc-tr-app b .sc-in-us { font-size: 11px; font-weight: 600; vertical-align: 1px; }
 .sc-tr-app small { overflow-wrap: anywhere; }
 .sc-tr .sc-price { color: var(--money); }
+.sc-tr > span:nth-child(2) { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.sc-tr .sc-sm { white-space: nowrap; }
+.sc-tr .sc-spark { display: inline-block; vertical-align: middle; }
 .sc-fresh-row { text-decoration: none; border-color: rgba(56,189,248,.4); background: rgba(56,189,248,.08); }
 .sc-fresh-row:hover { border-color: rgba(56,189,248,.75); background: rgba(56,189,248,.14); }
 .sc-fresh-row .sc-pot-rank b, .sc-fresh-row .sc-pot-rank small { color: #7dd3fc; }

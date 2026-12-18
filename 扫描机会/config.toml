@@ -224,6 +224,8 @@ auto_push = true
 # 匹配不上的显示为「未归类」；个别分错的，在下面 [theme_assign] 里按 App ID 直接指定。
 [theme_assign]
 "6751195451" = "车机投屏 / CarPlay 美化"   # AutoScreen: Car Screen Mirror，简介里提到 GPS 会被归到导航
+"6791508204" = "文件传输 / 云盘"            # FamSpace 家庭相册云盘，简介里的位置共享会被归到家人定位
+"6444708069" = ""                            # Office Word 文档编辑，简介里的 navigation 会被归到导航
 "com.moniqtap.carplay.autocar.connect.android" = "车机投屏 / CarPlay 美化"   # Car Play Connect（GP），同上
 # 填空字符串表示不归类
 "com.live.flight.tracker" = ""                   # Flightsky 航班追踪，会被归到驾驶记录
@@ -268,18 +270,40 @@ keywords = ["weather", "noaa", "天气雷达", "天气预报", "野火", "wildfi
 name = "航班优惠"
 keywords = ["flight deal", "航班优惠", "机票"]
 
+# 名称带 GPS 的不一定是导航：改定位、水印相机、手机定位都写在导航前面，导航本身也不再收单独的 gps
+[[themes]]
+name = "虚拟定位"
+keywords = ["fake gps", "fake location", "location changer", "change location", "location spoof", "虚拟定位", "修改定位", "模拟定位"]
+
+[[themes]]
+name = "GPS 水印相机"
+keywords = ["gps map camera", "gps camera", "timestamp camera", "geotag", "geo tag", "photo proof", "水印相机", "地理水印", "时间水印"]
+
+# 找耳机、找钥匙放在家人定位前面，避免 device tracker 被 phone tracker 划走
+[[themes]]
+name = "设备查找"
+keywords = ["device tracker", "查找设备"]
+
+[[themes]]
+name = "家人 / 朋友定位"
+keywords = ["family finder", "family locator", "phone tracker", "phone locator", "location tracker", "gps tracker", "find my family", "find my friends", "find family", "find friends", "track location", "家人定位", "手机定位", "定位手机", "共享位置", "位置共享", "location shar"]
+
+[[themes]]
+name = "家长监护"
+keywords = ["parental control", "家长控制", "家庭监护", "儿童安全", "child safety", "kids safety", "孩子的聊天"]
+
 # 导航类经常顺带写「支持 CarPlay」，要放在 CarPlay 美化前面
 [[themes]]
 name = "导航 / 路线"
-keywords = ["gps", "导航", "navigation", "路线规划", "route planner"]
+keywords = ["导航", "導航", "navigation", "路线规划", "route planner", "turn-by-turn", "offline map", "离线地图", "gps navigation"]
 
 [[themes]]
 name = "车机投屏 / CarPlay 美化"
-keywords = ["carplay", "car play", "hicar", "android auto", "车机", "车载", "投屏", "car widget", "dashboard widget", "for cars"]
+keywords = ["carplay", "car play", "car.play", "car auto play", "car connect", "hicar", "android auto", "车机", "车载", "投屏", "car widget", "dashboard widget", "for cars"]
 
 [[themes]]
 name = "驾驶记录 / 车友社交"
-keywords = ["drive tracker", "行程记录", "驾驶", "车友", "汽车爱好者", "车队", "car enthusiast", "speedometer", "车速", "speed camera", "speed alert", "超速", "测速"]
+keywords = ["drive tracker", "行程记录", "驾驶", "车友", "汽车爱好者", "车队", "car enthusiast", "speedometer", "车速", "speed camera", "speed alert", "超速", "测速", "測速", "speed trap"]
 
 # 带 AI 角色扮演的学语言应用，要先归到学语言
 [[themes]]
@@ -294,7 +318,7 @@ keywords = ["flashcard", "抽认卡", "ai tutor", "study companion", "homework",
 # 圣经类常叫「Bible Chat & Companion」，要放在 AI 角色前面
 [[themes]]
 name = "圣经 / 信仰"
-keywords = ["bible", "圣经", "christian", "基督", "经文", "祷告", "prayer", "jesus", "古兰经", "quran", "朝拜", "信仰", "伊斯兰", "祈祷"]
+keywords = ["bible", "圣经", "christian", "基督", "经文", "祷告", "prayer", "jesus", "古兰经", "quran", "qibla", "muslim", "islam", "azan", "ramadan", "朝拜", "信仰", "伊斯兰", "穆斯林", "祈祷"]
 
 # 手机里查案、冷案，要放在 AI 故事前面。Peekie 这类前半段是探案
 [[themes]]
@@ -452,16 +476,7 @@ keywords = ["识卡", "card scan", "tcg", "identifier", "拍照识别", "估价"
 
 [[themes]]
 name = "健康监测"
-keywords = ["heart rate", "心率", "blood pressure", "血压", "health monitor", "blood sugar", "血糖", "heart health", "心脏健康", "glucose", "血氧", "体温", "发烧", "body temperature", "for fever"]
-
-# 找耳机、找钥匙放在家人定位前面，避免 device tracker 被 phone tracker 划走
-[[themes]]
-name = "设备查找"
-keywords = ["device tracker", "查找设备"]
-
-[[themes]]
-name = "家人定位"
-keywords = ["family finder", "phone tracker", "家人定位", "共享位置", "位置共享", "location shar", "家庭监护", "智能袜", "owlet"]
+keywords = ["heart rate", "心率", "blood pressure", "血压", "health monitor", "blood sugar", "血糖", "heart health", "心脏健康", "glucose", "血氧", "体温", "发烧", "body temperature", "for fever", "baby monitor", "owlet", "智能袜"]
 
 [[themes]]
 name = "包裹追踪"
@@ -485,7 +500,7 @@ keywords = ["门铃", "doorbell", "监控摄像头", "camera app", "远程看家
 
 [[themes]]
 name = "狩猎 / 钓鱼 / 户外"
-keywords = ["hunting", "狩猎", "fishing", "钓鱼", "户外", "徒步", "猎人", "gohunt"]
+keywords = ["hunting", "狩猎", "fishing", "钓鱼", "户外", "徒步", "hiking", "猎人", "gohunt"]
 
 [[themes]]
 name = "大脑训练 / 益智"

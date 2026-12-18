@@ -43,18 +43,7 @@
   let alertRows = [];
   const ALERT_INBOX = 'scan-alert-inbox-v1';
   const ALERT_KEEP_DAYS = 30;
-  const LS_KEY = 'scan-ui-v1';
   const PALETTE = ['250,204,21', '79,140,255', '52,211,153', '251,146,60', '236,72,153', '45,212,191', '167,139,250', '34,211,238', '163,230,53', '96,165,250', '248,113,113', '148,163,184', '244,114,182'];
-  // 其他海外榜的行没有美国专属的字段，排序时用全球的对应值
-  const SORTS = {
-    score: { label: '综合得分', get: (r) => r.score },
-    est_downloads: { label: '估算日下载', get: (r) => (view === 'us' ? gdl(r) : r.est_downloads ?? r.global_dl) },
-    eff: { label: '变现效率', get: (r) => (r.eff_n ? -r.eff_pos / r.eff_n : -9) },
-    delta_7: { label: '7 日上升', get: (r) => (r.delta_7 ?? -999) },
-    max_price: { label: '最贵内购', get: (r) => r.max_price },
-    grossing_rank: { label: '畅销榜名次', get: (r) => -(r.grossing_rank ?? r.best_grossing.g) },
-    age: { label: '最新上线', get: (r) => -r.age },
-  };
   const COUNTRY_NAMES = {
     us: '美国', gb: '英国', de: '德国', fr: '法国', it: '意大利', es: '西班牙', nl: '荷兰', pl: '波兰', ca: '加拿大', au: '澳大利亚',
     jp: '日本', kr: '韩国', tw: '台湾', id: '印尼', ph: '菲律宾', vn: '越南', th: '泰国', my: '马来西亚',
@@ -105,16 +94,12 @@
     : view === 'abroad' ? (D.overseas || []).filter((r) => !developerBlocked(r.developer))
     : countryRows(view).filter((r) => !developerBlocked(r.developer)));
   const volMin = () => (D.global ? D.global.min_country_downloads : 300);
-  const AGES = [['all', '全部'], ['90', '90 天内'], ['180', '180 天内'], ['365', '一年内']];
-  const DLS = [['all', '全部'], ['3000', '≥ 3000'], ['5000', '≥ 5000']];
-  const PRICES = [['all', '全部'], ['49.99', '≥ $49.99'], ['99.99', '≥ $99.99']];
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // macOS 中国大陆地区设置下台湾旗帜 emoji 显示为方框，下拉菜单里改用代码
   const flagPre = (c) => (c === 'tw' ? '' : `${flag(c)} `);
   const flagIcon = (c) => (c === 'tw' ? `<b class="sc-dd-code">${c.toUpperCase()}</b>` : `<b class="sc-dd-flag">${flag(c)}</b>`);
   // 自绘下拉：原生 select 在 macOS 上是系统浅色菜单，长列表展开也慢
-  let sortLabel = '';
   const dropdown = (key, label, opts, val, cls, placeholder, tip) => {
     const cur = opts.find((o) => o.v === val);
     const num = (n) => (n == null ? '' : `<small>${n}</small>`);
@@ -137,16 +122,6 @@
   // AppMagic 按 ID 定位应用，路径里的名称只是给人看的
   const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'app';
   const genreColor = (gid) => PALETTE[Object.keys(D.genres).indexOf(gid) % PALETTE.length] || PALETTE[11];
-
-  const ui = Object.assign({ genre: 'all', age: 'all', price: 'all', dl: 'all', theme: 'all', sort: 'score', asc: false, q: '' }, (() => {
-    try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch { return {}; }
-  })());
-  if (!SORTS[ui.sort]) ui.sort = 'score';
-  if (!PRICES.some(([v]) => v === ui.price)) ui.price = 'all';
-  // 功能名每天可能变，不记住上次选的功能
-  const saveUi = () => localStorage.setItem(LS_KEY, JSON.stringify({ ...ui, q: '', theme: 'all' }));
-  ui.q = '';
-  ui.theme = 'all';
 
   // 从内购名称猜订阅周期
   function period(name) {
@@ -228,7 +203,6 @@
     : `累计安装 ${(r.installs || 0).toLocaleString()} ÷ 上线 ${r.age} 天。刚开始记录，攒够 2 天后改用每天新增的实测值；新品增长快时会低估`);
   const usPct = (r) => (r.global_dl ? Math.round(r.est_downloads / r.global_dl * 100) : 100);
   const usDl = (r) => `美国占 ${usPct(r)}%`;
-  // 表格里表头已经写了「估算」，单元格只放数字，方便右对齐比较
   const approxNum = (n) => approx(n).replace('约 ', '');
   const dlCell = (r) => (r.global_dl != null
     ? `<b>${approxNum(r.global_dl)}</b><span class="sc-sm" title="${esc(r.countries.filter((x) => x.dl).map((x) => `${cname(x.c)}：${approx(x.dl)}`).join('\n'))}"><span${usPct(r) < 40 ? ' class="sc-us-lo" title="美国占比不到 40%，海外比美国强"' : ''}>${usDl(r)}</span> · ${r.vol_countries} 国有量</span>`
@@ -262,24 +236,6 @@
       <polyline fill="none" stroke="rgb(45,212,191)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" points="${pts.join(' ')}"/>
       ${hist.length <= 12 ? `<text x="0" y="${h / 2 + 4}" font-size="11" fill="rgba(148,163,184,.75)">仅 ${hist.length} 天</text>` : ''}
       <circle cx="${last[0]}" cy="${last[1]}" r="2.6" fill="rgb(45,212,191)"/></svg>`;
-  }
-
-  // 除分类以外的条件，分类标签上的数量也按它统计
-  function baseFiltered() {
-    const q = ui.q.trim().toLowerCase();
-    return list().filter((r) =>
-      (ui.age === 'all' || r.age <= +ui.age) &&
-      (ui.price === 'all' || r.max_price >= +ui.price) &&
-      (ui.dl === 'all' || SORTS.est_downloads.get(r) >= +ui.dl) &&
-      (ui.theme === 'all' || (r.theme || NONE) === ui.theme) &&
-      (!q || `${r.name} ${r.developer} ${r.genre}`.toLowerCase().includes(q)));
-  }
-
-  function filtered() {
-    const rows = baseFiltered().filter((r) => ui.genre === 'all' || view !== 'us' || r.genre_id === ui.genre);
-    const get = SORTS[ui.sort].get;
-    rows.sort((a, b) => (ui.asc ? get(a) - get(b) : get(b) - get(a)));
-    return rows;
   }
 
   // ---------- 渲染 ----------
@@ -335,30 +291,12 @@
       <section class="sc-top" id="scTop"></section>
       ${hasGlobal() ? `<div class="sc-views sc-views-top" id="scViews"></div>` : ''}
       <section class="sc-themes" id="scThemes"></section>
-      <div class="sc-toolbar">
-        <div class="sc-tools">
-          <span class="sc-dd-slot" id="scGenreWrap"></span>
-          <button type="button" class="sc-sel sc-filter-toggle" id="scFilterToggle" aria-expanded="false" aria-controls="scBar"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>筛选</span></button>
-          <span class="sc-dd-slot" id="scSortWrap"></span>
-        </div>
-      </div>
-      <div class="sc-bar" id="scBar">
-        <span class="sc-lb">${dlName()}<span class="seg" data-seg="dl">${DLS.map(([v, t]) => `<button class="seg-btn" data-v="${v}">${t}</button>`).join('')}</span></span>
-        <span class="sc-lb">上线<span class="seg" data-seg="age">${AGES.map(([v, t]) => `<button class="seg-btn" data-v="${v}">${t}</button>`).join('')}</span></span>
-        <span class="sc-lb">最贵内购<span class="seg" data-seg="price">${PRICES.map(([v, t]) => `<button class="seg-btn" data-v="${v}">${t}</button>`).join('')}</span></span>
-      </div>
-      <div class="sc-tbl-meta" id="scMeta"></div>
-      <div class="sc-wrap"><table class="sc-tbl">
-        <colgroup id="scCols"></colgroup>
-        <thead><tr id="scHead"></tr></thead>
-        <tbody id="scBody"></tbody>
-      </table></div>
       <details class="sc-note"><summary>数据怎么算：筛选规则、变现效率、下载估算</summary><p>
         <b>筛选规则</b>：${D.filter.min_release_date ? `上线不早于 ${D.filter.min_release_date}` : `上线 ≤ ${D.filter.max_age_days} 天`}；${D.filter.fresh_repeat_days ? `上架 ${D.filter.fresh_repeat_days} 天内、近 30 天两个榜都反复出现、今天还在其中一个榜上的新品，放在「有潜力的新单品」，不写进主列表。今天两个榜都没有的，不沿用旧名次；` : ''}${isGp() ? '' : `美国先收总榜前 ${overallLimit()} 里免费榜和畅销榜都能对上的；分类榜再补总榜没有、但进了本分类两个榜的。TikTok、Facebook、Meta、Google、Apple 这类大公司不收录。`}<b>有下载量</b>：进本分类免费榜前 ${freeLimit()}${depthNote()}，且${dlName()} ≥ ${D.filter.min_daily_downloads.toLocaleString()}；
         <b>有付费</b>：进本分类畅销榜前 ${grossLimit()}，并且有价格大于 0 的内购。付费强弱看畅销榜，不卡最贵档位。${isGp()
           ? 'Google Play 只公开内购单项的最低价和最高价，看不到逐项价格和订阅周期。'
           : '苹果没有公开内购列表的排序依据，所以不判断哪个内购“最热”，只看最高价和最低价。'}<br />
-        <b>变现效率</b>：免费榜名次 ÷ 畅销榜名次，只和同一分类里同时上了两个榜的应用比，分「前 x%」（前 30%）、「中游」、「靠后」（后 30%）三档，名次和百分比越小越好；表格里的圆点是名次位置，最左是本分类第 1 名（${effWin()}）。${hasGlobal() ? `美国榜里的变现效率合并了各国：每个国家各算一次这个比值，按各国估算日下载加权平均，在某国有下载却没进畅销榜按第 ${limit() + 1} 名算，所以海外下载多、但海外不赚钱的会被拉低；比较对象还是美国这个分类同时上两个榜的应用，上线早于 ${D.filter.min_release_date || (D.filter.max_age_days + ' 天前')} 的老应用没有各国数据，只用美国的值。` : ''}
+        <b>变现效率</b>：免费榜名次 ÷ 畅销榜名次，只和同一分类里同时上了两个榜的应用比，分「前 x%」（前 30%）、「中游」、「靠后」（后 30%）三档，名次和百分比越小越好（${effWin()}）。${hasGlobal() ? `美国榜里的变现效率合并了各国：每个国家各算一次这个比值，按各国估算日下载加权平均，在某国有下载却没进畅销榜按第 ${limit() + 1} 名算，所以海外下载多、但海外不赚钱的会被拉低；比较对象还是美国这个分类同时上两个榜的应用，上线早于 ${D.filter.min_release_date || (D.filter.max_age_days + ' 天前')} 的老应用没有各国数据，只用美国的值。` : ''}
         这是粗略排序：假设下载和收入随名次下降的速度差不多，没有真实收入校准，只用来排序，不参与筛选；能确定的付费信号是「进了本分类畅销榜前 ${grossLimit()}」和「有付费内购」。<br />
         ${hasGlobal() ? `<b>全球畅销</b>：列表里「N 国畅销前 10」是这个产品在几个国家进了分类畅销榜前 10，说明产品本身在赚钱，也参与综合得分；鼠标放上去看各国名次。<br />` : ''}<b>分类体量</b>（只在详情里显示）：本分类畅销第 1 名大约排畅销总榜第几（近 14 天实测）：前 5 为「大」，6–25 为「中」，26–${overallLimit()} 为「小」，进不了总榜前 ${overallLimit()} 为「很小」。同样是分类第 10 名，体量大的分类收入可能高几十倍；只说明分类大小，不换算单个应用的收入。<br />
         ${hasGlobal() ? `<b>多国</b>：另外抓 ${D.global.countries.length} 个国家。总榜前 200；日本、英国、德国、法国、加拿大、澳大利亚、韩国、俄罗斯、巴西的深档分类前 150，其余国家分类前 100，浅档分类各国前 50。用同一套方法按名次换算日下载，再乘各国的体量系数；估算日下载 ≥ ${volMin()} 的国家算「有量」。
@@ -445,7 +383,7 @@
 
   const THEME_PREVIEW = 4;
   const NONE = '__none';
-  let themesOpen = false;
+  let themesOpen = true;
 
   // 功能聚合跟着视图：美国榜看美国候选，其他海外榜看没进美国名单的海外应用，某个国家看这个国家的名单
   const themeSource = () => (!hasGlobal() || view === 'us' ? candidates() : view === 'abroad' ? abroadPool() : list());
@@ -492,7 +430,7 @@
     const single = all.filter((g) => g.name !== NONE && g.apps.length < 2);
     const none = all.find((g) => g.name === NONE);
     const shown = themesOpen ? multi : multi.slice(0, THEME_PREVIEW);
-    const chip = (g, label) => `<button class="sc-chip${ui.theme === g.name ? ' active' : ''}" data-theme="${esc(g.name)}">${esc(label || g.name)}<small>${g.apps.length}</small></button>`;
+    const chip = (g, label) => `<button class="sc-chip" data-theme="${esc(g.name)}">${esc(label || g.name)}<small>${g.apps.length}</small></button>`;
     const usView = !hasGlobal() || view === 'us';
     const abroad = hasGlobal() && view === 'abroad';
     const where = (c) => (!c ? '' : c === 'tw' ? 'TW ' : flagPre(c));
@@ -517,12 +455,12 @@
         <em title="关键词在 扫描机会/config.toml 的 [[themes]] 里改，个别分错的在 [theme_assign] 里指定">按名称、简介和功能标签的关键词归类</em>
       </div>
       <div class="sc-theme-list">${shown.length ? shown.map((g) => `
-        <article class="sc-theme${ui.theme === g.name ? ' active' : ''}" data-theme="${esc(g.name)}" tabindex="0" aria-pressed="${ui.theme === g.name}">
+        <article class="sc-theme" data-theme="${esc(g.name)}" tabindex="0">
           <div class="sc-theme-h"><b>${esc(g.name)}</b>${g.devs >= 3 ? '<span class="sc-copy hi" title="3 个以上不同开发者的新品都进了畅销榜">可复制</span>' : '<span class="sc-copy" title="2 个不同开发者的新品进了畅销榜">有苗头</span>'}</div>
           <dl class="sc-theme-stats">
             <div><dt>App</dt><dd>${g.apps.length}</dd></div>
-            <div title="这组里分类免费榜最靠前的名次${abroad && g.freeC ? `（${cname(g.freeC)}）` : ''}"><dt>免费榜</dt><dd>${Number.isFinite(g.freeBest) ? `${abroad ? where(g.freeC) : ''}#${g.freeBest}` : '—'}</dd></div>
-            <div title="这组里分类畅销榜最靠前的名次${abroad && g.bestC ? `（${cname(g.bestC)}）` : ''}"><dt>畅销最好</dt><dd>${g.best < 9999 ? `${abroad ? where(g.bestC) : ''}#${g.best}` : '—'}</dd></div>
+            <div title="这组里分类免费榜最靠前的名次${abroad && g.freeC ? `（${cname(g.freeC)}）` : ''}"><dt>分类免费</dt><dd>${Number.isFinite(g.freeBest) ? `${abroad ? where(g.freeC) : ''}#${g.freeBest}` : '—'}</dd></div>
+            <div title="这组里分类畅销榜最靠前的名次${abroad && g.bestC ? `（${cname(g.bestC)}）` : ''}"><dt>分类畅销</dt><dd>${g.best < 9999 ? `${abroad ? where(g.bestC) : ''}#${g.best}` : '—'}</dd></div>
             <div title="内购价格区间 ${money(g.lo)}–${money(g.hi)}"><dt>最贵内购</dt><dd class="money">${money(g.hi)}</dd></div>
           </dl>
           <p>${foot(g)}</p>
@@ -532,7 +470,6 @@
         ${multi.length > THEME_PREVIEW || single.length || none ? `<button class="pill-btn sc-act" data-themes-toggle aria-expanded="${themesOpen}"><svg viewBox="0 0 24 24"><path d="${themesOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>${themesOpen ? '收起' : `展开全部 ${multi.length} 个功能${single.length ? `和 ${single.length} 个单品` : ''}`}</button>` : ''}
         ${themesOpen && single.length ? `<span class="sc-lb">只有 1 个</span>${single.map((g) => chip(g)).join('')}` : ''}
         ${themesOpen && none ? chip(none, '未归类') : ''}
-        ${!themesOpen && ui.theme !== 'all' && !shown.some((g) => g.name === ui.theme) ? chip(all.find((g) => g.name === ui.theme) || { name: ui.theme, apps: [] }, ui.theme === NONE ? '未归类' : '') : ''}
       </div>`;
   }
 
@@ -546,40 +483,43 @@
     const scope = usView ? '美国榜' : abroad ? '没进美国名单的海外应用' : `${cname(view)}榜单`;
     const tag = usView || g.name === NONE ? '' : g.inUs ? ' · 美国已有' : ' · <span class="sc-us-gap">美国还没有</span>';
     const rows = g.apps.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
-    const rank = (r) => {
-      if (abroad) {
-        const b = r.best_grossing || {};
-        return [`#${b.g ?? '—'}`, `${flagPre(b.c || '')}${esc(cname(b.c || ''))} · ${r.gross_countries || 1} 国上榜`];
-      }
-      const free = isCountry() ? r.c_free : r.free_rank;
-      return [`#${r.grossing_rank}`, free != null ? `免费 #${free}` : ''];
+    const badge = (r) => (r.solo ? `<span class="sc-solo" title="同一分类畅销 #${r.solo.g}、免费 #${r.solo.f}">单国 · ${esc(cname(r.solo.c))}</span>`
+      : r.in_us ? '<span class="sc-in-us" title="也在美国榜里">美国也在榜</span>' : usView ? watchTag(r) : '');
+    const priceCell = (r) => {
+      const pi = priceInfo(r);
+      return `<b class="sc-price">${money(r.max_price)}</b><span class="sc-sm">${pi.maxPer ? `<span class="sc-per">${pi.maxPer}</span>` : ''}最低 ${money(r.min_price)}${isGp() ? '' : ` · ${pi.tiers} 档`}</span>`;
     };
-    const dl = (r) => (abroad ? [approxNum(r.global_dl || 0), `${r.vol_countries || 0} 国有量`]
-      : isCountry() ? [approxNum(r.est_downloads || 0), cname(view)]
-      : [approxNum(gdl(r) || 0), hasGlobal() ? `${countryN()} 国合计` : '']);
-    const badge = (r) => (r.solo ? `<span class="sc-solo" title="同一分类畅销 #${r.solo.g}、免费 #${r.solo.f}">单国 · ${esc(cname(r.solo.c))}</span>` : r.in_us ? '<span class="sc-in-us">美国也在榜</span>' : '');
-    const grossHead = abroad ? '最好畅销' : isCountry() ? `${cname(view)}畅销 / 免费` : '畅销 / 免费';
-    const dlHead = abroad ? '多国日下载' : isCountry() ? `${cname(view)}日下载` : hasGlobal() ? '多国日下载' : '日下载';
+    const ageCell = (r) => `<b>${r.age} 天</b><span class="sc-sm">${esc((r.release_date || '').slice(2).replace(/-/g, '/'))}</span>`;
+    const genreCell = (r) => `<span class="sc-tag"${r.genre_id ? ` style="--g:${genreColor(r.genre_id)}"` : ''}>${esc(r.genre)}</span>${usView ? grossTag(r) : ''}`;
+    // [表头, 列宽, 单元格, 提示]；和原来主表的列一致，只是不显示得分
+    const cols = abroad ? [
+      ['多国日下载', '120px', (r) => `<b>${approxNum(r.global_dl || 0)}</b><span class="sc-sm">${r.vol_countries || 0} 国有量</span>`, `美国等 ${countryN()} 个国家的估算日下载合计，不是全世界`],
+      ['分类畅销榜 · 最好', '170px', (r) => { const b = r.best_grossing || {}; return `<b>#${b.g ?? '—'}</b><span class="sc-sm">${flagPre(b.c || '')}${esc(cname(b.c || ''))} · ${r.gross_countries || 1} 国上榜</span>`; }],
+      ['最贵内购', '150px', priceCell],
+    ] : isCountry() ? [
+      [`${cname(view)}分类畅销 / 免费`, '150px', (r) => `<b>#${r.grossing_rank}</b><span class="sc-sm">免费 #${r.c_free}</span>`],
+      [`${cname(view)}日下载`, '120px', (r) => `<b>${approxNum(r.est_downloads || 0)}</b>`],
+      ['最贵内购', '150px', priceCell],
+    ] : [
+      ['分类畅销 / 免费', '130px', rankBits, '本分类的畅销榜、免费榜名次；写「总榜」的是全部应用总榜'],
+      [hasGlobal() ? '多国日下载' : dlName(), '170px', dlCell, hasGlobal() ? `美国等 ${countryN()} 个国家的估算日下载合计，不是全世界；鼠标放到小字上看各国明细` : ''],
+      ['变现效率', '120px', (r) => `<span class="sc-ratio sc-eff ${effLevel(r).cls}" title="${effTip(r)}">${effBar(r)}${effLevel(r).txt}</span><span class="sc-sm">本分类第 ${r.eff_pos}/${r.eff_n}</span>`, '圆点是它在本分类的名次位置：最左是第 1 名，越靠左越好'],
+      ['最贵内购', '150px', priceCell],
+      ...(enoughHistory() ? [['7 日', '64px', deltaBadge], ['走势', '110px', (r) => spark(r.history), '近 30 日分类畅销榜名次']] : []),
+    ];
+    const tpl = `minmax(260px, 1fr) 110px 84px ${cols.map((c) => c[1]).join(' ')}`;
     themeDlg.innerHTML = `<div class="sc-dh sc-pot-head">
         <div><b>${esc(g.name === NONE ? '未归类' : g.name)}</b><span>${rows.length} 个应用 · ${g.devs} 个开发者 · ${esc(scope)}${tag}</span></div>
         <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
       </div>
-      <div class="sc-dbody">
-        <div class="sc-tr sc-tr-h"><span>应用</span><span>分类</span><span>上线</span><span>${esc(grossHead)}</span><span>${esc(dlHead)}</span><span>最贵内购</span><span>得分</span></div>
-        ${rows.map((r) => {
-          const [ga, gb] = rank(r);
-          const [da, db] = dl(r);
-          const pi = priceInfo(r);
-          return `<button type="button" class="sc-tr" data-open="${esc(r.app_id)}">
+      <div class="sc-dbody" style="--tr-cols:${tpl}">
+        <div class="sc-tr sc-tr-h"><span>应用</span><span>分类</span><span>上线</span>${cols.map(([t, , , tip]) => `<span${tip ? ` title="${esc(tip)}"` : ''}>${esc(t)}</span>`).join('')}</div>
+        ${rows.map((r) => `<button type="button" class="sc-tr" data-open="${esc(r.app_id)}">
             <span class="sc-tr-app"><img src="${esc(r.icon)}" alt="" loading="lazy" /><span><b>${esc(r.name)}${badge(r)}</b><small>${esc(r.developer)}</small></span></span>
-            <span><span class="sc-tag"${r.genre_id ? ` style="--g:${genreColor(r.genre_id)}"` : ''}>${esc(r.genre)}</span></span>
-            <span><b>${r.age} 天</b><small>${esc((r.release_date || '').slice(2).replace(/-/g, '/'))}</small></span>
-            <span><b>${ga}</b><small>${gb}</small></span>
-            <span><b>${da}</b><small>${esc(db)}</small></span>
-            <span><b class="sc-price">${money(r.max_price)}</b><small>最低 ${money(r.min_price || r.max_price)} · ${pi.tiers} 档</small></span>
-            <span><span class="sc-score${r.score >= 110 ? '' : r.score >= 85 ? ' mid' : ' low'}">${(r.score || 0).toFixed(0)}</span></span>
-          </button>`;
-        }).join('')}
+            <span>${genreCell(r)}</span>
+            <span>${ageCell(r)}</span>
+            ${cols.map((c) => `<span>${c[2](r)}</span>`).join('')}
+          </button>`).join('')}
       </div>`;
   }
 
@@ -613,94 +553,17 @@
     ].join('');
   }
 
-  function renderFilters() {
-    root.querySelectorAll('[data-seg]').forEach((seg) => {
-      seg.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === ui[seg.dataset.seg]));
-    });
-    const sorts = Object.entries(SORTS).filter(([k, x]) => (!x.global || hasGlobal()) && !(view !== 'us' && (k === 'eff' || k === 'delta_7')) && !(k === 'delta_7' && !enoughHistory()));
-    if (!sorts.some(([k]) => k === ui.sort)) ui.sort = 'score';
-    if (isCountry() && (ui.sort === 'eff' || ui.sort === 'delta_7')) ui.sort = 'score';
-    const sortOpts = sorts.map(([k, x]) => ({ v: k, t: k === 'est_downloads' ? (isCountry() ? `${cname(view)}估算日下载` : hasGlobal() ? scopeDl() : dlName()) : x.label }));
-    sortLabel = (sortOpts.find((o) => o.v === ui.sort) || sortOpts[0]).t;
-    document.getElementById('scSortWrap').innerHTML = dropdown('sort', '排序', sortOpts.map((o) => ({ ...o, t: esc(o.t) })), ui.sort, 'sc-sel');
+  function renderViews() {
     const views = document.getElementById('scViews');
     if (views) {
       const bc = D.by_country || {};
       const cs = D.global.countries.filter((c) => (bc[c] || []).length).sort((a, b) => bc[b].length - bc[a].length);
       views.innerHTML = [['us', '美国榜', candidates().length, `已经进了美国分类榜（免费榜和畅销榜都上了）的新应用，下载量是美国等 ${countryN()} 个主流国家的合计`],
-        ['abroad', '其他海外榜', (D.overseas || []).length, `美国还没上榜。要么在 ${D.global.overseas_min_countries} 个以上国家有下载、${D.global.overseas_min_grossing} 个以上国家进了畅销榜，要么只在一国同一分类畅销榜前 ${D.global.solo_grossing || 30}`]]
+        ['abroad', '其他海外榜', abroadPool().length, `没进美国名单的海外应用：${D.global.overseas_min_countries} 个以上国家有下载且 ${D.global.overseas_min_grossing} 个以上国家进了畅销榜的、只在一国同一分类畅销榜前 ${D.global.solo_grossing || 30} 的，加上各国榜单里同时进了免费榜和畅销榜的`]]
         .map(([v, t, n, tip]) => `<button class="sc-view${view === v ? ' active' : ''}" data-view="${v}" title="${esc(tip)}">${t}<small>${n}</small></button>`).join('') +
         dropdown('country', '', cs.map((c) => ({ v: c, t: `${flagIcon(c)}${esc(cname(c))}`, n: bc[c].length })), isCountry() ? view : '',
           `sc-view${isCountry() ? ' active' : ''}`, '按国家看', `按这个国家的分类榜看：同时进了免费榜和畅销榜、估算日下载 ≥ ${volMin()}；应用信息和内购价格统一取美国商店`);
     }
-    document.getElementById('scGenreWrap').hidden = view !== 'us';
-    const base = baseFiltered();
-    const counts = {}, total = {};
-    base.forEach((r) => { counts[r.genre_id] = (counts[r.genre_id] || 0) + 1; });
-    candidates().forEach((r) => { total[r.genre_id] = (total[r.genre_id] || 0) + 1; });
-    const genres = Object.keys(D.genres).filter((g) => total[g]).sort((a, b) => (total[b] || 0) - (total[a] || 0));
-    document.getElementById('scGenreWrap').innerHTML = dropdown('genre', '分类',
-      [{ v: 'all', t: '全部', n: base.length }, ...genres.map((g) => ({ v: g, t: `<i style="--g:${genreColor(g)}"></i>${esc(D.genres[g])}`, n: counts[g] || 0 }))],
-      genres.includes(ui.genre) ? ui.genre : 'all', `sc-sel${ui.genre !== 'all' ? ' on' : ''}`);
-    const nOn = ['age', 'price', 'dl'].filter((k) => ui[k] !== 'all').length;
-    const ft = document.getElementById('scFilterToggle');
-    ft.querySelector('span').innerHTML = nOn ? `筛选<b>${nOn}</b>` : '筛选';
-    ft.classList.toggle('on', nOn > 0);
-    root.querySelectorAll('.sc-tbl th[data-sort]').forEach((th) => {
-      th.classList.toggle('on', th.dataset.sort === ui.sort);
-      th.classList.toggle('asc', th.dataset.sort === ui.sort && ui.asc);
-    });
-  }
-
-  // [表头, 排序字段, class, 提示]
-  function cols() {
-    if (view === 'abroad') {
-      return [['应用', '', '', '', '24%'], ['分类', '', 'l', '', '14%'], ['上线', 'age', '', '', '10%'],
-        ['多国日下载', 'est_downloads', '', `美国等 ${countryN()} 个国家的估算日下载合计，不是全世界`, '16%'],
-        ['最好畅销榜', 'grossing_rank', '', '', '16%'], ['最贵内购', 'max_price', '', '', '13%'], ['得分', 'score', '', '', '7%']];
-    }
-    if (isCountry()) {
-      return [['应用', '', '', '', '24%'], ['分类', '', 'l', '', '14%'], ['上线', 'age', '', '', '10%'],
-        [`${cname(view)}畅销 / 免费`, 'grossing_rank', '', '', '16%'], [`${cname(view)}日下载`, 'est_downloads', '', '', '14%'],
-        ['最贵内购', 'max_price', '', '', '14%'], ['得分', 'score', '', '', '8%']];
-    }
-    const dlHead = hasGlobal() ? '多国日下载' : dlName();
-    const dlTip = hasGlobal() ? `美国等 ${countryN()} 个国家的估算日下载合计，不是全世界；鼠标放到小字上看各国明细` : '';
-    const hist = enoughHistory();
-    return [['应用', '', '', '', hist ? '20%' : '22%'], ['分类', '', 'l', '', hist ? '11%' : '13%'], ['上线', 'age', '', '', hist ? '7%' : '8%'],
-      ['畅销 / 免费', 'grossing_rank', '', '', hist ? '8%' : '10%'], [dlHead, 'est_downloads', '', dlTip, hist ? '13%' : '15%'],
-      ['变现效率', 'eff', '', '圆点是它在本分类的名次位置：最左是第 1 名，越靠左越好', hist ? '10%' : '12%'],
-      ['最贵内购', 'max_price', '', '', '12%'],
-      ...(hist ? [['7 日', 'delta_7', '', '', '5%'], ['走势', '', '', '近 30 日分类畅销榜名次', '6%']] : []), ['得分', 'score', '', '', '8%']];
-  }
-
-  function abroadRow(r) {
-    const pi = priceInfo(r);
-    const b = r.best_grossing;
-    const lvl = r.score >= 110 ? '' : r.score >= 85 ? ' mid' : ' low';
-    return `<tr data-id="${r.app_id}" tabindex="0" aria-label="${esc(r.name)}，打开详情">
-      <td data-l="应用"><div class="sc-app"><img src="${esc(r.icon)}" alt="" loading="lazy" /><div><div class="nm" title="${esc(r.name)}">${esc(r.name)}${r.solo ? `<span class="sc-solo" title="同一分类畅销 #${r.solo.g}、免费 #${r.solo.f}">单国 · ${esc(cname(r.solo.c))}</span>` : ''}</div><div class="cd" title="${esc(r.developer)}">${esc(r.developer)}</div></div></div></td>
-      <td class="l" data-l="分类"><span class="sc-tag"${r.genre_id ? ` style="--g:${genreColor(r.genre_id)}"` : ''}>${esc(r.genre)}</span>${r.theme ? `<span class="sc-sm sc-theme-of">${esc(r.theme)}</span>` : ''}</td>
-      <td data-l="上线">${r.age} 天<span class="sc-sm">${r.release_date.slice(2).replace(/-/g, '/')}</span></td>
-      <td data-l="${scopeDl()}"><b>${approxNum(r.global_dl)}</b><span class="sc-sm">${r.vol_countries} 国有量</span></td>
-      <td data-l="最好畅销榜"><b>#${b.g}</b><span class="sc-sm">${flagPre(b.c)}${cname(b.c)} · ${r.gross_countries} 国上榜</span></td>
-      <td data-l="最贵内购"><span class="sc-price">${money(r.max_price)}</span><span class="sc-sm">${pi.maxPer ? `<span class="sc-per">${pi.maxPer}</span>` : ''}最低 ${money(r.min_price)} · ${pi.tiers} 档</span></td>
-      <td data-l="得分"><span class="sc-score${lvl}">${r.score.toFixed(0)}</span></td>
-    </tr>`;
-  }
-
-  function countryRow(r) {
-    const pi = priceInfo(r);
-    const lvl = r.score >= 110 ? '' : r.score >= 85 ? ' mid' : ' low';
-    return `<tr data-id="${r.app_id}" tabindex="0" aria-label="${esc(r.name)}，打开详情">
-      <td data-l="应用"><div class="sc-app"><img src="${esc(r.icon)}" alt="" loading="lazy" /><div><div class="nm" title="${esc(r.name)}">${esc(r.name)}${r.in_us ? '<span class="sc-in-us" title="也在美国榜里">美国也在榜</span>' : ''}</div><div class="cd" title="${esc(r.developer)}">${esc(r.developer)}</div></div></div></td>
-      <td class="l" data-l="分类"><span class="sc-tag"${r.genre_id ? ` style="--g:${genreColor(r.genre_id)}"` : ''}>${esc(r.genre)}</span>${r.theme ? `<span class="sc-sm sc-theme-of">${esc(r.theme)}</span>` : ''}</td>
-      <td data-l="上线">${r.age} 天<span class="sc-sm">${r.release_date.slice(2).replace(/-/g, '/')}</span></td>
-      <td data-l="${cname(view)}畅销 / 免费"><b>#${r.grossing_rank}</b><span class="sc-sm">免费 #${r.c_free}</span></td>
-      <td data-l="${cname(view)}估算日下载"><b>${approxNum(r.est_downloads)}</b></td>
-      <td data-l="最贵内购"><span class="sc-price">${money(r.max_price)}</span><span class="sc-sm">${pi.maxPer ? `<span class="sc-per">${pi.maxPer}</span>` : ''}最低 ${money(r.min_price)} · ${pi.tiers} 档</span></td>
-      <td data-l="得分"><span class="sc-score${lvl}">${r.score.toFixed(0)}</span></td>
-    </tr>`;
   }
 
   function potToday(r) {
@@ -785,66 +648,6 @@
     if (!potDlg.open) potDlg.showModal();
   }
 
-  function renderRows() {
-    const matched = filtered();
-    // 功能卡上的图标包含「今天只在一个榜」的应用。点进该功能时列表要和卡片一致，未选功能时它们仍只在「有潜力的新单品」里。
-    const rows = matched.filter((r) => ui.theme !== 'all' || !promisingHeld(r));
-    renderPotential();
-    const body = document.getElementById('scBody');
-    const cs = cols();
-    document.getElementById('scCols').innerHTML = cs.map((c) => `<col style="width:${c[4] || 'auto'}">`).join('');
-    document.getElementById('scHead').innerHTML = cs.map(([t, k, c, tip]) => {
-      const on = k && k === ui.sort;
-      return `<th${c ? ` class="${c}"` : ''}${k ? ` data-sort="${k}"` : ''}${tip ? ` title="${esc(tip)}"` : ''}${on ? ` aria-sort="${ui.asc ? 'ascending' : 'descending'}"` : ''}>${k
-        ? `<button type="button" title="${esc(on ? (ui.asc ? '现在是差的在前，点击改成好的在前' : '现在是好的在前，点击反过来') : `按${t}排序，好的在前`)}">${t}</button>` : t}</th>`;
-    }).join('');
-    root.querySelectorAll('.sc-tbl th[data-sort]').forEach((th) => {
-      th.classList.toggle('on', th.dataset.sort === ui.sort);
-      th.classList.toggle('asc', th.dataset.sort === ui.sort && ui.asc);
-    });
-    const sortName = sortLabel;
-    const pick = (list, k) => (list.find(([v]) => v === ui[k]) || [])[1];
-    const on = [
-      ui.theme !== 'all' && ['theme', `功能：${ui.theme === NONE ? '未归类' : ui.theme}`],
-      view === 'us' && ui.genre !== 'all' && D.genres[ui.genre] && ['genre', `分类：${D.genres[ui.genre]}`],
-      ui.dl !== 'all' && ['dl', `${dlName()} ${pick(DLS, 'dl')}`],
-      ui.age !== 'all' && ['age', `上线 ${pick(AGES, 'age')}`],
-      ui.price !== 'all' && ['price', `最贵内购 ${pick(PRICES, 'price')}`],
-    ].filter(Boolean);
-    const tip = view === 'abroad' ? '美国还没起来、在其他国家先跑起来的新品'
-      : isCountry() ? `${cname(view)}分类榜上同时进了免费榜和畅销榜的新品，标「美国也在榜」的也在美国榜里`
-      : !enoughHistory() ? `7 日变化和 30 日走势攒满 7 天后显示，已积累 ${D.history_days} 天` : '';
-    document.getElementById('scMeta').innerHTML =
-      `<span class="sc-meta-l"><span><b>${rows.length}</b> 个产品 · 按${esc(sortName)}${ui.asc ? '（反向）' : ''}</span>` +
-      on.map(([k, t]) => `<button type="button" class="sc-on" data-clear="${k}" title="去掉「${esc(t)}」"><span>${esc(t)}</span><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`).join('') +
-      (on.length > 1 ? `<button type="button" class="sc-on-clear" data-reset>全部清除</button>` : '') + `</span>` +
-      (tip ? `<span>${esc(tip)}</span>` : '');
-    if (!rows.length) {
-      body.innerHTML = `<tr><td colspan="${cs.length}" class="sc-none"><div class="sc-none-in"><b>没有符合当前条件的产品</b>${on.length
-        ? `<span>去掉一两个条件再看看，或者</span><button type="button" class="pill-btn sc-act" data-reset>清空全部条件</button>`
-        : `<span>${view === 'us' ? '今天的扫描没有筛出候选' : '这个视图今天没有符合条件的产品'}</span>`}</div></td></tr>`;
-      return;
-    }
-    if (view === 'abroad') { body.innerHTML = rows.map(abroadRow).join(''); return; }
-    if (isCountry()) { body.innerHTML = rows.map(countryRow).join(''); return; }
-    body.innerHTML = rows.map((r) => {
-      const pi = priceInfo(r);
-      const lvl = r.score >= 110 ? '' : r.score >= 85 ? ' mid' : ' low';
-      const gt = grossTag(r);
-      return `<tr data-id="${r.app_id}" tabindex="0" aria-label="${esc(r.name)}，打开详情">
-        <td data-l="应用"><div class="sc-app"><img src="${esc(r.icon)}" alt="" loading="lazy" /><div><div class="nm" title="${esc(r.name)}">${esc(r.name)}${watchTag(r)}</div><div class="cd" title="${esc(r.developer)}">${esc(r.developer)}</div>${gt ? `<div class="sc-m-only">${gt}</div>` : ''}</div></div></td>
-        <td class="l" data-l="分类"><span class="sc-tag" style="--g:${genreColor(r.genre_id)}">${esc(r.genre)}</span>${gt}${r.theme ? `<span class="sc-sm sc-theme-of">${esc(r.theme)}</span>` : ''}</td>
-        <td data-l="上线">${r.age} 天<span class="sc-sm">${r.release_date.slice(2).replace(/-/g, '/')}</span></td>
-        <td data-l="畅销 / 免费">${rankBits(r)}</td>
-        <td data-l="${hasGlobal() ? scopeDl() : dlName()}">${dlCell(r)}</td>
-        <td data-l="变现效率" title="${effTip(r)}"><span class="sc-ratio sc-eff ${effLevel(r).cls}">${effBar(r)}${effLevel(r).txt}</span><span class="sc-sm">本分类第 ${r.eff_pos}/${r.eff_n}</span></td>
-        <td data-l="最贵内购"><span class="sc-price">${money(r.max_price)}</span><span class="sc-sm">${pi.maxPer ? `<span class="sc-per">${pi.maxPer}</span>` : ''}最低 ${money(r.min_price)}${isGp() ? '' : ` · ${pi.tiers} 档`}</span></td>
-        ${enoughHistory() ? `<td data-l="7 日">${deltaBadge(r)}</td><td data-l="30 日走势">${spark(r.history)}</td>` : ''}
-        <td data-l="得分"><span class="sc-score${lvl}">${r.score.toFixed(0)}</span></td>
-      </tr>`;
-    }).join('');
-  }
-
   function alertDay(r) {
     return String((r && (r.found_on || r.last_seen)) || '').slice(0, 10);
   }
@@ -912,23 +715,14 @@
   function render() {
     renderFresh();
     renderRemoved();
+    renderPotential();
+    renderViews();
     renderThemes();
-    renderFilters();
-    renderRows();
-    scrollEdges();
-  }
-
-  function scrollEdges() {
-    const w = root.querySelector('.sc-wrap');
-    if (!w) return;
-    const rest = w.scrollWidth - w.clientWidth - w.scrollLeft;
-    w.classList.toggle('can-l', w.scrollLeft > 2);
-    w.classList.toggle('can-r', rest > 2);
   }
 
   // ---------- 详情 ----------
 
-  function chart(r) {
+  function chart(r, scope = '分类') {
     const g = r.history || [], f = r.free_history || [];
     if (g.length < 2 && f.length < 2) {
       return '<div class="sc-spark-na" style="padding:22px 0;text-align:center">排名走势需要至少 2 天数据，明天再来看</div>';
@@ -944,7 +738,7 @@
     const ticks = [1, Math.round(hi / 2), hi].map((t) => `<text x="${P.l - 6}" y="${y(t) + 3}" text-anchor="end">#${t}</text><line class="grid" x1="${P.l}" x2="${W - P.r}" y1="${y(t)}" y2="${y(t)}"/>`).join('');
     const dl = [dates[0], dates[dates.length - 1]].map((d, i) => `<text x="${x(d)}" y="${H - 4}" text-anchor="${i ? 'end' : 'start'}">${d.slice(5)}</text>`).join('');
     return `<svg class="sc-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${ticks}${dl}${line(f, 'ln-f', true)}${line(g, 'ln-g')}</svg>
-      <div class="sc-legend"><span><i class="ln-g"></i>畅销榜</span><span><i class="ln-f"></i>免费榜</span><span>越靠上名次越好</span></div>`;
+      <div class="sc-legend"><span><i class="ln-g"></i>${scope}畅销榜</span><span><i class="ln-f"></i>${scope}免费榜</span><span>越靠上名次越好</span></div>`;
   }
 
   function watchTag(r) {
@@ -1023,8 +817,8 @@
     const row = (x, more) => `<tr class="${x.dl >= volMin() ? 'vol' : ''}${more ? ' more' : ''}"><td>${flagIcon(x.c)} ${cname(x.c)}</td>
       <td><span class="sc-geo-bar"><i style="width:${(x.dl / top * 100).toFixed(1)}%"></i></span>${x.dl ? approx(x.dl).replace('约 ', '') : '—'}</td>
       <td>${x.f ? `#${x.f}` : '—'}</td><td class="${x.g ? (x.g <= 10 ? 'g10' : 'g') : ''}">${x.g ? `#${x.g}` : '—'}</td></tr>`;
-    return `<div class="sc-blk sc-blk-geo"><div class="sec-h">各国表现<small>${r.vol_countries} 国有量 · 合计≈${approx(r.global_dl).replace('约 ', '')}${us ? ` · 美国占 ${share}%` : ''}</small></div>
-      <table class="sc-geo"><thead><tr><th>国家</th><th>估算日下载</th><th>免费榜</th><th>畅销榜</th></tr></thead><tbody>
+    return `<div class="sc-blk sc-blk-geo"><div class="sec-h">各国表现<small>名次是「${esc(r.genre)}」分类榜 · ${r.vol_countries} 国有量 · 合计≈${approx(r.global_dl).replace('约 ', '')}${us ? ` · 美国占 ${share}%` : ''}</small></div>
+      <table class="sc-geo"><thead><tr><th>国家</th><th>估算日下载</th><th title="各国「${esc(r.genre)}」分类免费榜">分类免费榜</th><th title="各国「${esc(r.genre)}」分类畅销榜">分类畅销榜</th></tr></thead><tbody>
       ${on.map((x) => row(x)).join('')}${rest.map((x) => row(x, true)).join('')}
       </tbody></table>
       ${rest.length ? `<button class="sc-iap-more" data-geo-more>展开其余 ${rest.length} 个零星下载的国家</button>` : ''}
@@ -1046,7 +840,7 @@
       </div>` : ''}
       <div class="sc-tiles">
         <div class="sc-tile key" title="美国等 ${countryN()} 个国家的估算日下载合计，不是全世界"><span>有量国家</span><b>${r.vol_countries}<small> 国</small></b><em>${scopeDl()}${approx(r.global_dl)}</em></div>
-        <div class="sc-tile"><span>最好畅销榜</span><b>${b ? `#${b.g}` : '—'}</b><em>${b ? `${flagPre(b.c)}${cname(b.c)} · ${r.gross_countries} 国进了畅销榜` : '没进畅销榜'}</em></div>
+        <div class="sc-tile" title="各国「${esc(r.genre)}」分类畅销榜里最好的名次，不是总榜"><span>${esc(r.genre)}分类畅销榜 · 最好</span><b>${b ? `#${b.g}` : '—'}</b><em>${b ? `${flagPre(b.c)}${cname(b.c)} · ${r.gross_countries} 国进了这个分类的畅销榜` : '没进畅销榜'}</em></div>
         <div class="sc-tile"><span>最贵内购</span><b class="money">${money(r.max_price)}</b><em>最低 ${money(r.min_price)} · 美国商店价格</em></div>
         <div class="sc-tile"><span>上线</span><b>${r.age}<small> 天</small></b><em>${r.release_date}</em></div>
       </div>
@@ -1124,7 +918,7 @@
       </div>
       <div class="sc-cols"><div class="sc-col">
       <div class="sc-blk sc-blk-why"><div class="sec-h">为什么在这里</div><ul class="sc-why"><li><span>今天在美国应用免费榜第 <b>${r.rank}</b> 名，上线 <b>${r.age}</b> 天。这一栏只收这张榜里上架不超过 90 天的新品。主列表还要同时上畅销榜、有内购，所以它单独放在这里。</span></li></ul></div>
-      <div class="sc-blk sc-blk-chart"><div class="sec-h">30 日排名走势<small>下面是含游戏的免费总榜名次</small></div>${chart(view)}</div>
+      <div class="sc-blk sc-blk-chart"><div class="sec-h">30 日排名走势<small>下面是含游戏的免费总榜名次</small></div>${chart(view, '总榜')}</div>
       </div><div class="sc-col">
       <div class="sc-blk sc-blk-iap"><div class="sec-h">内购价格<small>App Store 页面原顺序，最多 10 个</small></div>
         <div class="sc-spark-na">没有抓到内购信息</div>
@@ -1163,14 +957,14 @@
         ${r.features?.length ? `<div class="sc-feats">${r.features.map((f) => `<span title="${esc(plain(f))}">${esc(plain(f))}</span>`).join('')}</div>` : ''}
       </div>` : ''}
       <div class="sc-tiles">
-        <div class="sc-tile key"${isGp() ? ` title="${esc(gpDlTip(r))}"` : r.global_dl != null ? ` title="美国等 ${countryN()} 个国家的估算日下载合计，不是全世界"` : ''}><span>${r.global_dl != null ? scopeDl() : dlName()}</span><b>${approx(gdl(r)).replace('约 ', '≈')}</b><em>${isGp() ? `累计 ${(r.installs || 0).toLocaleString()} · ${gpDlNote(r)}` : r.global_dl != null ? `${usDl(r)} · 免费榜 #${r.free_rank}` : `免费榜 #${r.free_rank}${r.free_checked ? '' : ' · 外推'}`}</em></div>
-        <div class="sc-tile" title="${effTip(r)}"><span>变现效率 · 粗略</span><b class="sc-eff ${effLevel(r).cls}">${effLevel(r).txt}</b><em>本分类第 ${r.eff_pos}/${r.eff_n} · ${r.eff_us ? `只看美国第 ${r.eff_us[1]}` : `畅销榜 #${r.grossing_rank}`}</em></div>
+        <div class="sc-tile key"${isGp() ? ` title="${esc(gpDlTip(r))}"` : r.global_dl != null ? ` title="美国等 ${countryN()} 个国家的估算日下载合计，不是全世界"` : ''}><span>${r.global_dl != null ? scopeDl() : dlName()}</span><b>${approx(gdl(r)).replace('约 ', '≈')}</b><em>${isGp() ? `累计 ${(r.installs || 0).toLocaleString()} · ${gpDlNote(r)}` : r.global_dl != null ? `${usDl(r)} · ${r.free_overall ? '总榜免费' : `${esc(r.genre)}免费榜`} #${r.free_rank}` : `${r.free_overall ? '总榜免费' : `${esc(r.genre)}免费榜`} #${r.free_rank}${r.free_checked ? '' : ' · 外推'}`}</em></div>
+        <div class="sc-tile" title="${effTip(r)}"><span>变现效率 · 粗略</span><b class="sc-eff ${effLevel(r).cls}">${effLevel(r).txt}</b><em>本分类第 ${r.eff_pos}/${r.eff_n} · ${r.eff_us ? `只看美国第 ${r.eff_us[1]}` : `${r.gross_overall ? '总榜畅销' : `${esc(r.genre)}畅销榜`} #${r.grossing_rank}`}</em></div>
         <div class="sc-tile" title="${isGp() ? 'Google Play 页面公布的内购单项价格区间' : 'App Store 页面「App 内购买项目」里的最高价和最低价，这个列表最多显示 10 个'}"><span>最贵内购</span><b class="money">${money(r.max_price)}</b><em>最低 ${money(r.min_price)}${isGp() ? ' · 单项区间' : ` · ${priceInfo(r).tiers} 档`}</em></div>
         <div class="sc-tile"><span>上线</span><b>${r.age}<small> 天</small></b><em>${r.release_date}</em></div>
       </div>
       <div class="sc-cols"><div class="sc-col">
       <div class="sc-blk sc-blk-why"><div class="sec-h">为什么值得看</div><ul class="sc-why">${reasons(r)}</ul></div>
-      <div class="sc-blk sc-blk-chart"><div class="sec-h">30 日排名走势</div>${chart(r)}</div>
+      <div class="sc-blk sc-blk-chart"><div class="sec-h">30 日排名走势<small>美国「${esc(r.genre)}」分类榜</small></div>${chart(r)}</div>
       </div><div class="sc-col">
       <div class="sc-blk sc-blk-iap"><div class="sec-h">内购价格<small>${isGp() ? 'Google Play 只公开单项价格区间' : 'App Store 页面原顺序，最多 10 个'}</small></div>
         ${isGp() ? `<div class="sc-spark-na" style="padding:14px 0">${r.iap_range ? `${esc(r.iap_range.replace(' per item', ''))}（单项）<br />没有逐项价格表，订阅周期要装上 App 看付费墙` : '没有抓到内购信息'}</div>` : r.items.length ? iapList(r) : '<div class="sc-spark-na">没有抓到内购信息</div>'}
@@ -1227,9 +1021,10 @@
     ['编程工具', ['python', 'coding editor']],
     ['AI 聊天助手', ['ai agent', 'perplexity', 'plaud', '工作助手'], true],
     ['拍照识别估价（卡牌 / 古董等）', ['identify anything', '识别植物', '识别动物', 'lens scan']],
-    ['健康监测', ['体温', '发烧', 'body temperature', 'for fever']],
+    ['健康监测', ['体温', '发烧', 'body temperature', 'for fever', 'owlet', '智能袜']],
     ['设备查找', ['device tracker', '查找设备']],
-    ['家人定位', ['家庭监护', '智能袜', 'owlet']],
+    ['家人 / 朋友定位', ['phone tracker', 'location tracker', 'family locator', '手机定位', '位置共享']],
+    ['家长监护', ['parental control', '家长控制', '家庭监护']],
     ['包裹追踪', ['package track', '包裹追踪', '快递追踪']],
     ['发票 / 表单', ['invoice', 'pdf converter', 'word to pdf', '在线表单']],
     ['文件传输 / 云盘', ['wetransfer', 'transfer file', '大文件', 'terabox', '上传传输', '文件共享']],
@@ -1318,8 +1113,7 @@
       store = st.dataset.store;
       D = DATA[store];
       // 两个平台的分类和功能不一样，切换后从「全部」开始
-      Object.assign(ui, { genre: 'all', theme: 'all' });
-      themesOpen = false;
+      themesOpen = true;
       view = 'us';
       mount();
       return;
@@ -1328,12 +1122,6 @@
     if (e.target.closest('#scFreshOpen')) { openFresh(); return; }
     if (e.target.closest('#scPotOpen')) { openPotential(); return; }
     if (e.target.closest('#scAlertOpen')) { openAlerts(); return; }
-    const ft = e.target.closest('#scFilterToggle');
-    if (ft) {
-      const open = root.classList.toggle('sc-filters-open');
-      ft.setAttribute('aria-expanded', open);
-      return;
-    }
     const copyOpen = e.target.closest('[data-copy-open]');
     if (copyOpen) { navigator.clipboard?.writeText(copyOpen.dataset.copyOpen); return; }
     if (e.target.closest('.sc-top a')) return;
@@ -1341,37 +1129,18 @@
     const theme = e.target.closest('[data-theme]');
     if (theme) { openTheme(theme.dataset.theme); return; }
     const vw = e.target.closest('[data-view]');
-    if (vw) { view = vw.dataset.view; ui.theme = 'all'; themesOpen = false; render(); return; }
+    if (vw) { view = vw.dataset.view; themesOpen = true; render(); return; }
     const card = e.target.closest('[data-open]');
-    if (card) { openDetail(card.dataset.open); return; }
-    const seg = e.target.closest('[data-seg] .seg-btn');
-    if (seg) { ui[seg.closest('[data-seg]').dataset.seg] = seg.dataset.v; saveUi(); render(); return; }
-    const chip = e.target.closest('[data-genre]');
-    if (chip) { ui.genre = chip.dataset.genre; saveUi(); render(); return; }
-    const th = e.target.closest('th[data-sort]');
-    if (th) {
-      if (ui.sort === th.dataset.sort) ui.asc = !ui.asc; else { ui.sort = th.dataset.sort; ui.asc = false; }
-      saveUi(); render(); return;
-    }
-    const clr = e.target.closest('[data-clear]');
-    if (clr) { ui[clr.dataset.clear] = 'all'; saveUi(); render(); return; }
-    if (e.target.closest('[data-reset]')) {
-      Object.assign(ui, { genre: 'all', age: 'all', price: 'all', dl: 'all', theme: 'all' });
-      saveUi(); render(); return;
-    }
-    const tr = e.target.closest('tbody tr[data-id]');
-    if (tr) openDetail(tr.dataset.id);
+    if (card) openDetail(card.dataset.open);
   });
-  // 表格行、功能卡用键盘也能打开：回车或空格等同点击
+  // 功能卡用键盘也能打开：回车或空格等同点击
   root.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    const t = e.target.closest('tr[data-id], article[data-theme], article[data-open]');
+    const t = e.target.closest('article[data-theme], article[data-open]');
     if (!t || t !== e.target) return;
     e.preventDefault();
     t.click();
   });
-  root.addEventListener('scroll', (e) => { if (e.target.classList?.contains('sc-wrap')) scrollEdges(); }, true);
-  addEventListener('resize', scrollEdges);
   const ddClose = (except) => root.querySelectorAll('.sc-dd.open').forEach((d) => {
     if (d === except) return;
     d.classList.remove('open');
@@ -1389,9 +1158,7 @@
     (menu.querySelector('[aria-selected="true"]') || menu.querySelector('[role=option]')).focus();
   };
   const ddPick = (key, v) => {
-    if (key === 'country') { view = v || 'us'; ui.theme = 'all'; themesOpen = false; }
-    else if (key === 'genre') { ui.genre = v; saveUi(); }
-    else if (key === 'sort') { ui.sort = v; ui.asc = false; saveUi(); }
+    if (key === 'country') { view = v || 'us'; themesOpen = true; }
     render();
     root.querySelector(`[data-dd="${key}"] .sc-dd-btn`)?.focus();
   };
