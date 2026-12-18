@@ -76,9 +76,11 @@
 .sc-dir-bar .sc-lb { margin-right: 2px; }
 .sc-dir-bar .sc-chip { padding: 4px 10px; font-size: var(--fs-2); }
 /* 功能二级页：一行一个应用，列和原来的主表一致；进二级页时藏起指标、新品和视图切换 */
-.sc-sub :is(#scKpis, #scTop, #scViews, .sc-note) { display: none; }
+.sc-sub :is(.panel-head, #scKpis, #scTop, #scViews, .sc-note) { display: none; }
 .sc-sub-bar { margin-bottom: var(--sp-4); }
-.sc-sub-back svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.pill-btn.sc-sub-back { min-height: 38px; padding: 0 16px 0 12px; gap: 6px; font-size: var(--fs-3); font-weight: 700; color: rgb(var(--brand-rgb)); background: rgba(var(--brand-rgb), .14); border-color: rgba(var(--brand-rgb), .6); }
+.pill-btn.sc-sub-back:hover { color: #fff; background: rgba(var(--brand-rgb), .26); border-color: rgb(var(--brand-rgb)); }
+.sc-sub-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .sc-sub-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-3) var(--sp-6); margin-bottom: var(--sp-3); }
 .sc-sub-head h3 { margin: 0; font-size: 22px; font-weight: 800; color: rgb(var(--brand-rgb)); letter-spacing: -.01em; }
 .sc-sub-head span { display: block; margin-top: 4px; font-size: var(--fs-2); color: var(--text-3); }
