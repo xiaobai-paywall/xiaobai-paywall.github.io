@@ -886,7 +886,7 @@ keywords = ["military benefit", "军人", "福利追踪", "serviceperks", "fgts"
 [[themes]]
 name = "索赔 / 退款"
 group = "金融理财"
-keywords = ["索赔", "集体诉讼", "class action", "claim your money", "和解"]
+keywords = ["索赔", "集体诉讼", "class action", "claim your money", "和解金", "和解协议", "未决和解", "诉讼和解"]
 
 # 预算放在习惯前面，避免「制定预算」被「规划」划成习惯
 [[themes]]
