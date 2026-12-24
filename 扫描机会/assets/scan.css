@@ -640,6 +640,7 @@ td .sc-sm[title], td[title] { cursor: help; }
   .sc-tr { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 6px; }
   .sc-tr > .sc-tr-app { grid-column: 1 / -1; }
   .sc-tr > span:nth-child(n+3) { text-align: left; }
+  .sc-tr .sc-best-note { white-space: normal; }
   .sc-pot-row { grid-template-columns: 44px minmax(0, 1fr); }
   .sc-pot-rank { grid-column: 2; text-align: left; }
   .sc-pot-rank b { white-space: normal; }

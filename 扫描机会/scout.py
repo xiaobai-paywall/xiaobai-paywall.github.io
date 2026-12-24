@@ -1580,6 +1580,137 @@ def norm_text(text):
     return re.sub(r"\s+", " ", text or "").lower().translate(T2S)
 
 
+_ASCII_TOKEN_CACHE = {}
+SUFFIX_BLOCK = {"rental", "poster", "outfit", "saver", "ebook", "ledger", "music"}
+
+
+def keyword_in(raw, key, text, original=None):
+    """中文和韩文等仍按包含匹配。英文要落在词的开头，避免 Parental 命中 rental、procrastination 命中 ocr。
+
+    配置里带空格的短词（如「 ott」「 tax」）先去掉空格，再按整词比。
+    短词必须整词出现；NextVPN 这种大小写交界也算整词。长词允许接后缀，translator 能对上 translat。
+    带空格的词组要求词组从词首开始，TeleCar plays 不能命中 car play。
+    """
+    if not key or not text:
+        return False
+    if has_han(raw) or not key.isascii():
+        return key in text
+    key = key.strip()
+    if not key:
+        return False
+    if _ascii_boundary_hit(key, text):
+        return True
+    # 名称里的 NextVPN、CarPlay 再按大小写拆开比一次
+    if original and " " not in key and "." not in key:
+        short = sum(ch.isalnum() for ch in key) <= 3
+        for tok in ascii_tokens(original):
+            if tok == key or (not short and tok.startswith(key)):
+                return True
+            # Spearfishing、Earthquake 这种复合词，长词允许落在结尾；rental、poster 仍禁止，避免 Parental、Imposter
+            if (
+                not short
+                and len(key) >= 5
+                and key not in SUFFIX_BLOCK
+                and tok.endswith(key)
+                and tok != key
+            ):
+                return True
+        # DudeFishinG 会被拆成 Fishin + G，复合词要回到未拆开的那一段再看结尾
+        if not short and len(key) >= 5 and key not in SUFFIX_BLOCK:
+            for part in re.findall(r"[A-Za-z0-9]+", original):
+                low = part.lower()
+                if low.endswith(key) and low != key:
+                    return True
+    return False
+
+
+def _ascii_alnum(ch):
+    return ch.isascii() and ch.isalnum()
+
+
+def _ascii_boundary_hit(key, text):
+    short = " " not in key and sum(ch.isalnum() for ch in key) <= 3
+    start = 0
+    while True:
+        i = text.find(key, start)
+        if i < 0:
+            return False
+        before = i == 0 or not _ascii_alnum(text[i - 1])
+        after_i = i + len(key)
+        after = after_i >= len(text) or not _ascii_alnum(text[after_i])
+        if before and (after or not short):
+            return True
+        start = i + 1
+
+
+def ascii_tokens(text):
+    cached = _ASCII_TOKEN_CACHE.get(text)
+    if cached is not None:
+        return cached
+    parts = re.findall(r"[A-Za-z0-9]+", text or "")
+    out = []
+    for part in parts:
+        # 保留 MP3、2FA、V360 这种字母数字整段，同时拆开 NextVPN、CarPlay
+        bits = re.findall(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+\d*|\d+[A-Za-z]+|[A-Z]+\d*|\d+", part)
+        out.extend(b.lower() for b in (bits or [part]))
+    result = tuple(out)
+    if len(_ASCII_TOKEN_CACHE) > 8000:
+        _ASCII_TOKEN_CACHE.clear()
+    _ASCII_TOKEN_CACHE[text] = result
+    return result
+
+
+# 车机画面相关：名称或副标题写明这些，就按车机产品看，不让简介里的顺带功能抢走
+CAR_DISPLAY_RE = re.compile(
+    r"\bcarplay\b|\bcar play\b|\bcar\.play\b|\bcar screen\b|\bcar video\b|\bcar browser\b|"
+    r"\bcar tv\b|\bcarscreen\b|\bandroid auto\b|\bin the car\b|车机|车载|车内"
+)
+TV_DISPLAY_RE = re.compile(r"\btv\b|television|电视|chromecast|smart view|\broku\b")
+TV_MIRROR_KEYS = {"screen mirror", "屏幕镜像"}
+CAR_THEME = "车机投屏 / CarPlay 美化"
+CAR_STEALERS = {"投屏到电视", "导航 / 地图 / 交通"}
+
+
+def theme_context_text(info, name):
+    info = info or {}
+    return norm_text(" ".join([
+        name or "",
+        info.get("subtitle") or "",
+        info.get("intro") or "",
+        " ".join(info.get("features") or []),
+        info.get("body") or "",
+    ]))
+
+
+def car_display_primary(info, name, intro=True):
+    """名称或副标题已经说明这是车机应用。intro=True 时，开头简介里的车机说法也算。功能点里顺带写到 CarPlay 不算。"""
+    info = info or {}
+    parts = [name or "", info.get("subtitle") or ""]
+    if intro:
+        parts.append(info.get("intro") or "")
+    return bool(CAR_DISPLAY_RE.search(norm_text(" ".join(parts))))
+
+
+def theme_name_hit(cfg, theme_name, name):
+    return theme_name_hit_len(cfg, theme_name, name) > 0
+
+
+def theme_name_hit_len(cfg, theme_name, name):
+    """名称里命中的最长关键词长度。同分时，更具体的名称词优先于配置顺序。"""
+    name_n = norm_text(name)
+    best = 0
+    for theme in cfg.get("themes", []):
+        if theme.get("name") != theme_name:
+            continue
+        words = list(theme.get("keywords", [])) + list(theme.get("name_keywords", []))
+        for w in words:
+            key = norm_text(w).strip()
+            if key and keyword_in(w, key, name_n, name):
+                best = max(best, len(key))
+        return best
+    return 0
+
+
 def assign_theme(cfg, app_id, info, name):
     """按功能归类。config.toml [theme_assign] 里指定了就用它。
 
@@ -1589,14 +1720,32 @@ def assign_theme(cfg, app_id, info, name):
     标了 anchor = "intro" 的类（现在是「AI 聊天助手」）必须在名称或开头那句里命中，功能点里写到不算。
     英文词只对名称和英文原文，中文词只对名称和中文简介。
     name_keywords 是太宽泛的词（friends、music 这类），只认名称和副标题，简介里写到不算。
+    名称、副标题或开头简介已经写明车机时，电视投屏和导航不能只靠功能点把它抢走。
     """
     assigned = cfg.get("theme_assign", {})
     if app_id in assigned:
         return assigned[app_id]
     best = None
     for score, theme in theme_scores(cfg, info, name):
-        if score >= 2 and (best is None or score > best[0]):
+        if score < 2:
+            continue
+        if best is None or score > best[0]:
             best = (score, theme)
+    # 名称写的是驾考路线时，不要被简介里的路线导航带走
+    if (
+        best
+        and best[1] == "导航 / 地图 / 交通"
+        and not theme_name_hit(cfg, best[1], name)
+        and keyword_in("driving test", "driving test", norm_text(name), name)
+    ):
+        return "学习备考"
+    if best and best[1] in CAR_STEALERS and not theme_name_hit(cfg, best[1], name):
+        car_score = next((score for score, theme in theme_scores(cfg, info, name) if theme == CAR_THEME), 0)
+        # 名称或副标题写明车机时直接归车机；只在简介里提到 CarPlay 时，车机自己也要站得住
+        if car_display_primary(info, name, intro=False) or (
+            car_display_primary(info, name) and car_score >= 4 and car_score + 2 >= best[0]
+        ):
+            return CAR_THEME
     return best[1] if best else ""
 
 
@@ -1609,9 +1758,16 @@ def theme_scores(cfg, info, name):
     en_intro_n = norm_text(en_intro)
     en_feat_n = norm_text(" ".join(en_features))
     en_body = norm_text(body)
-    zh_intro_n = norm_text(info.get("intro") or "")
-    zh_feat_n = norm_text(" ".join(info.get("features") or []))
-    sub_n = norm_text(info.get("subtitle") or "")
+    zh_intro = info.get("intro") or ""
+    zh_feat = " ".join(info.get("features") or [])
+    zh_intro_n = norm_text(zh_intro)
+    zh_feat_n = norm_text(zh_feat)
+    subtitle = info.get("subtitle") or ""
+    sub_n = norm_text(subtitle)
+    en_feat = " ".join(en_features)
+    context = theme_context_text(info, name)
+    # 车机上的屏幕镜像不是投到电视；正文里同时写了电视才仍按电视投屏算
+    skip_tv_mirror = bool(CAR_DISPLAY_RE.search(context)) and not TV_DISPLAY_RE.search(context)
     scores = []
     for theme in cfg.get("themes", []):
         name_hits = open_hits = body_hits = 0
@@ -1623,34 +1779,36 @@ def theme_scores(cfg, info, name):
             if not key or key in seen:
                 continue
             seen.add(key)
+            if skip_tv_mirror and theme.get("name") == "投屏到电视" and key in TV_MIRROR_KEYS:
+                continue
             if name_only:
-                if key in name_n:
+                if keyword_in(raw, key, name_n, name):
                     name_hits += 1
                     anchored = True
-                elif key in sub_n:
+                elif keyword_in(raw, key, sub_n, subtitle):
                     open_hits += 1
                     anchored = True
-            elif key in sub_n and key not in name_n:
+            elif keyword_in(raw, key, sub_n, subtitle) and not keyword_in(raw, key, name_n, name):
                 open_hits += 1
                 anchored = True
             elif has_han(raw):
-                if key in name_n:
+                if keyword_in(raw, key, name_n, name):
                     name_hits += 1
                     anchored = True
-                elif key in zh_intro_n:
+                elif keyword_in(raw, key, zh_intro_n, zh_intro):
                     open_hits += 1
                     anchored = True
-                elif key in zh_feat_n:
+                elif keyword_in(raw, key, zh_feat_n, zh_feat):
                     open_hits += 1
-            elif key in name_n:
+            elif keyword_in(raw, key, name_n, name):
                 name_hits += 1
                 anchored = True
-            elif key in en_intro_n:
+            elif keyword_in(raw, key, en_intro_n, en_intro):
                 open_hits += 1
                 anchored = True
-            elif key in en_feat_n:
+            elif keyword_in(raw, key, en_feat_n, en_feat):
                 open_hits += 1
-            elif key in en_body:
+            elif keyword_in(raw, key, en_body, body):
                 body_hits += 1
         if theme.get("anchor") == "intro" and not anchored:
             continue

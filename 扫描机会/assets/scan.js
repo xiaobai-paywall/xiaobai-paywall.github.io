@@ -199,6 +199,17 @@
     const c = name || '榜';
     return /^(分类|总榜|应用)/.test(c) ? c : `分类${c}`;
   };
+  // 海外详情和列表：把「哪张榜、哪个国家、第几名、为什么写这个国家」连成一句
+  const bestGrossText = (r) => {
+    const b = r.best_grossing;
+    if (!b || b.g == null) return { rank: '—', note: '没进分类畅销榜' };
+    const country = cname(b.c || '');
+    const n = r.gross_countries || 1;
+    return {
+      rank: `${esc(country)} · 分类 #${b.g}`,
+      note: n <= 1 ? `今天只有${esc(country)}上榜` : `${n} 国里名次最靠前`,
+    };
+  };
   const rangeTip = (chart, maxK, rank) => maxK
     ? `本分类${chart}只能验证到前 ${maxK} 名（再往后的应用进不了全部应用总榜前 ${overallLimit()}），第 ${rank} 名超出范围，换算是外推的，可能差几倍到十倍`
     : `这个分类最近没有应用同时进入${chart}和全部应用总榜前 ${overallLimit()}，换算无法验证`;
@@ -525,7 +536,7 @@
     // [表头, 列宽, 单元格, 提示]；和原来主表的列一致，只是不显示得分
     const cols = abroad ? [
       ['多国日下载', '120px', (r) => `<b>${approxNum(r.global_dl || 0)}</b><span class="sc-sm">${r.vol_countries || 0} 国有量</span>`, `美国等 ${countryN()} 个国家的估算日下载合计，不是全世界`],
-      ['分类畅销榜 · 最好', '170px', (r) => { const b = r.best_grossing || {}; return `<b>${b.g != null ? `分类 #${b.g}` : '—'}</b><span class="sc-sm">${flagPre(b.c || '')}${esc(cname(b.c || ''))} · ${r.gross_countries || 1} 国上榜</span>`; }],
+      ['分类畅销 · 最靠前', '170px', (r) => { const t = bestGrossText(r); return `<b>${t.rank}</b><span class="sc-sm sc-best-note">${t.note}</span>`; }, '各国这个分类的畅销榜里，名次最靠前的那个国家'],
       ['最贵内购', '150px', priceCell],
     ] : isCountry() ? [
       [`${cname(view)}分类畅销 / 免费`, '150px', (r) => `<b>分类 #${r.grossing_rank}</b><span class="sc-sm">分类免费 #${r.c_free}</span>`],
@@ -963,7 +974,7 @@
       </div>` : ''}
       <div class="sc-tiles">
         <div class="sc-tile key" title="美国等 ${countryN()} 个国家的估算日下载合计，不是全世界"><span>有量国家</span><b>${r.vol_countries}<small> 国</small></b><em>${scopeDl()}${approx(r.global_dl)}</em></div>
-        <div class="sc-tile" title="各国「${esc(r.genre)}」分类畅销榜里最好的名次，不是总榜"><span>${esc(r.genre)}分类畅销榜 · 最好</span><b>${b ? `分类 #${b.g}` : '—'}</b><em>${b ? `${flagPre(b.c)}${cname(b.c)} · ${r.gross_countries} 国进了这个分类的畅销榜` : '没进畅销榜'}</em></div>
+        <div class="sc-tile" title="各国「${esc(r.genre)}」分类畅销榜里，名次最靠前的那个国家。不是总榜"><span>${esc(r.genre)}分类畅销榜</span><b>${bestGrossText(r).rank}</b><em>${b ? `${flagPre(b.c)}${bestGrossText(r).note}` : '没进分类畅销榜'}</em></div>
         <div class="sc-tile"><span>最贵内购</span><b class="money">${money(r.max_price)}</b><em>最低 ${money(r.min_price)} · 美国商店价格</em></div>
         <div class="sc-tile"><span>上线</span><b>${r.age}<small> 天</small></b><em>${r.release_date}</em></div>
       </div>

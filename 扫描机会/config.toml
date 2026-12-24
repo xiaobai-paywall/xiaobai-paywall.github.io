@@ -328,7 +328,8 @@ name = "电视遥控"
 group = "工具效率"
 keywords = ["tv remote", "remote control", "电视遥控", "遥控器", "remote for", "air conditioner", "空调"]
 
-# 名称里的 screen mirror 要先于车机类的「投屏」，电视镜像不是车机
+# 名称里的 screen mirror 要先于车机类的「投屏」，电视镜像不是车机。
+# 车机画面上的 screen mirror 由 scout.py 排除，不按电视投屏算。
 [[themes]]
 name = "投屏到电视"
 group = "影音娱乐"
@@ -344,7 +345,7 @@ keywords = ["测量土地", "tape measure", "卷尺", "acres", "测面积", "ar 
 [[themes]]
 name = "天气 / 灾害"
 group = "生活服务"
-keywords = ["weather", "noaa", "天气雷达", "天气预报", "野火", "wildfire", "quake", "地震", "borealis", "极光", "uv index", "rain radar", "rain alert", "turbulence", "turbli",
+keywords = ["weather", "noaa", "天气雷达", "天气预报", "野火", "wildfire", "earthquake", "quake", "地震", "borealis", "极光", "uv index", "rain radar", "rain alert", "turbulence", "turbli",
             "ゆれ", "طقس"]
 name_keywords = ["surf", "swell", "tide", "tanning", "thermometer", "forecast", "lightning", "aurora", "meteor"]
 
@@ -420,8 +421,8 @@ name_keywords = ["subway", "transit", "tram", "buses", "parking", "traffic", "tr
 [[themes]]
 name = "车机投屏 / CarPlay 美化"
 group = "出行定位"
-keywords = ["carplay", "car play", "car.play", "car auto play", "car connect", "hicar", "android auto", "车机", "车载", "投屏", "car widget", "dashboard widget",
-            "for cars", "wireless dashboard", "car tv", "car cinema", "carstream", "carscreen"]
+keywords = ["carplay", "car play", "car.play", "car auto play", "car connect", "hicar", "android auto", "车机", "车载", "车内", "投屏", "car widget", "dashboard widget",
+            "for cars", "wireless dashboard", "car tv", "car cinema", "carstream", "carscreen", "car screen", "car video", "car browser", "in the car"]
 
 [[themes]]
 name = "驾驶记录 / 车友社交"
@@ -452,7 +453,7 @@ name = "学习备考"
 group = "学习教育"
 keywords = ["flashcard", "抽认卡", "ai tutor", "study companion", "homework", "study tools", "间隔重复", "exam prep", "test prep", "study notes", "sat prep",
             "study app", "for studying", "learn with ai", "micro learning", "learning platform", "learn business", "general knowledge", "today in history",
-            "question bank", "simulado", "sınav", "soruları", "bilsem", "aöf", "입시", "정시", "토익", "모의고사", "cpns", "driving test", "test de conducir", "teórico",
+            "question bank", "simulado", "sınav", "soruları", "bilsem", "aöf", "입시", "정시", "토익", "모의고사", "cpns", "driving test", "permit test", "theory test", "dmv", "test de conducir", "teórico",
             "rijbewijs", "art learning", "للقدرات", "题库"]
 name_keywords = ["anatomy", "citizenship", "nursing", "kpss", "yks", "운전", "考试", "备考"]
 
@@ -475,7 +476,7 @@ keywords = ["astrolog", "horoscope", "tarot", "birth chart", "zodiac", "saju", "
 [[themes]]
 name = "心理 / 冥想 / 睡眠"
 group = "健康运动"
-keywords = ["meditat", "mindful", "冥想", "瞑想", "cbt", "mental health", "drink less", "life coach", "coach & diary", "情感咨询", "自律神経"]
+keywords = ["meditat", "mindful", "冥想", "瞑想", "cbt", "mental health", "drink less", "life coach", "coach & diary", "情感咨询", "自律神経", "binaural"]
 name_keywords = ["sleep", "睡眠", "stress", "therapy", "relax", "manifest your", "manifestation", "anxiety", "affirmation"]
 
 # 手机里查案、冷案，要放在 AI 故事前面。Peekie 这类前半段是探案
@@ -524,7 +525,7 @@ name_keywords = ["movies", "films", "phim", "iptv", "影视"]
 name = "漫画"
 group = "阅读资讯"
 keywords = ["comix", "manga", "manhwa", "漫画", "网络漫画"]
-name_keywords = ["toon", "comic"]
+name_keywords = ["webtoon", "comic"]
 
 [[themes]]
 name = "言情网文"
@@ -798,7 +799,7 @@ name_keywords = ["job", "career", "resume", "interview", "面试", "求职"]
 [[themes]]
 name = "办公文档 / 表单 / 发票"
 group = "工具效率"
-keywords = ["invoice", "在线表单", "spreadsheet", "xlsx", "docx", "office word", "word document", "word docs", "word editor", "fill and sign", "teleprompter",
+keywords = ["invoice", "在线表单", "spreadsheet", "xlsx", "docx", "office word", "word document", "word docs", "word editor", "pdf editor", "fill and sign", "teleprompter",
             "google forms", "gg forms", "forms for", "forms app", "timesheet", "pos bán", "hwp", "pdf converter", "word to pdf"]
 name_keywords = ["pdf", "signature", "billing", "文档", "表单", "发票"]
 
@@ -842,8 +843,8 @@ name_keywords = ["travel", "visa", "vize", "旅行", "签证"]
 [[themes]]
 name = "大脑训练 / 益智"
 group = "影音娱乐"
-keywords = ["brain training", "记忆游戏", "逻辑谜题", "智商", "iq ", "word game", "rhyme game", "spin wheel", "dice roller", "random pick", "大脑"]
-name_keywords = ["trivia", "quiz", "puzzle", "logic", "imposter"]
+keywords = ["brain training", "记忆游戏", "逻辑谜题", "智商", "iq test", "word game", "rhyme game", "spin wheel", "dice roller", "random pick", "大脑"]
+name_keywords = ["trivia", "quiz", "puzzle", "logic", "imposter", "impostor"]
 
 [[themes]]
 name = "乐器学习"
