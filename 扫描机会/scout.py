@@ -1768,6 +1768,8 @@ def theme_scores(cfg, info, name):
     context = theme_context_text(info, name)
     # 车机上的屏幕镜像不是投到电视；正文里同时写了电视才仍按电视投屏算
     skip_tv_mirror = bool(CAR_DISPLAY_RE.search(context)) and not TV_DISPLAY_RE.search(context)
+    # 名称或简介已经是车机时，功能点里的 CarPlay 才算。收音机、地图顺带写一句车内使用，不算车机。
+    car_primary = car_display_primary(info, name) or theme_name_hit(cfg, CAR_THEME, name)
     scores = []
     for theme in cfg.get("themes", []):
         name_hits = open_hits = body_hits = 0
@@ -1798,7 +1800,7 @@ def theme_scores(cfg, info, name):
                 elif keyword_in(raw, key, zh_intro_n, zh_intro):
                     open_hits += 1
                     anchored = True
-                elif keyword_in(raw, key, zh_feat_n, zh_feat):
+                elif keyword_in(raw, key, zh_feat_n, zh_feat) and not (theme.get("name") == CAR_THEME and not car_primary):
                     open_hits += 1
             elif keyword_in(raw, key, name_n, name):
                 name_hits += 1
@@ -1806,9 +1808,9 @@ def theme_scores(cfg, info, name):
             elif keyword_in(raw, key, en_intro_n, en_intro):
                 open_hits += 1
                 anchored = True
-            elif keyword_in(raw, key, en_feat_n, en_feat):
+            elif keyword_in(raw, key, en_feat_n, en_feat) and not (theme.get("name") == CAR_THEME and not car_primary):
                 open_hits += 1
-            elif keyword_in(raw, key, en_body, body):
+            elif keyword_in(raw, key, en_body, body) and not (theme.get("name") == CAR_THEME and not car_primary):
                 body_hits += 1
         if theme.get("anchor") == "intro" and not anchored:
             continue

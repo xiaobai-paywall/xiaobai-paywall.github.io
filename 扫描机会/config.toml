@@ -421,7 +421,8 @@ name_keywords = ["subway", "transit", "tram", "buses", "parking", "traffic", "tr
 [[themes]]
 name = "车机投屏 / CarPlay 美化"
 group = "出行定位"
-keywords = ["carplay", "car play", "car.play", "car auto play", "car connect", "hicar", "android auto", "车机", "车载", "车内", "投屏", "car widget", "dashboard widget",
+# 单独的「投屏」是电视镜像或权限说明，不是车机。车机应用名称或简介里会写车机、车载、CarPlay。
+keywords = ["carplay", "car play", "car.play", "car auto play", "car connect", "hicar", "android auto", "车机", "车载", "车内", "car widget", "dashboard widget",
             "for cars", "wireless dashboard", "car tv", "car cinema", "carstream", "carscreen", "car screen", "car video", "car browser", "in the car"]
 
 [[themes]]
@@ -648,7 +649,7 @@ name_keywords = ["followers", "saver", "repost"]
 [[themes]]
 name = "直播 / 语音派对"
 group = "社交交友"
-keywords = ["直播平台", "live stream", "livestream", "语音房", "group voice", "chat room", "live conversations", "live party", "chat & party", "call & party",
+keywords = ["直播平台", "live stream", "livestream", "主播", "语音房", "group voice", "chat room", "live conversations", "live party", "chat & party", "call & party",
             "party live", "partyhero", "voice party", "派对游戏", "派对房"]
 name_keywords = ["派对"]
 
