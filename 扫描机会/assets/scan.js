@@ -451,10 +451,26 @@
     }).sort((a, b) => b.devs - a.devs || a.best - b.best);
   }
 
+  // 功能页列宽加起来比窗口宽时，改成卡片，避免右侧的 7 日和走势被裁掉
+  let fittingTheme = false;
+  function fitThemeTable() {
+    const table = document.querySelector('.sc-sub-table');
+    if (!table || fittingTheme) return;
+    fittingTheme = true;
+    table.classList.remove('is-cards');
+    const panel = table.closest('.panel') || table;
+    const limit = Math.min(innerWidth, panel.getBoundingClientRect().right) - 2;
+    const row = table.querySelector('.sc-tr');
+    const clipped = row && [...row.children].some((el) => el.getBoundingClientRect().right > limit);
+    const cards = innerWidth <= 640 || clipped;
+    table.classList.toggle('is-cards', cards);
+    fittingTheme = false;
+  }
+
   function renderThemes() {
     const box = document.getElementById('scThemes');
     root.classList.toggle('sc-sub', !!themePage);
-    if (themePage) { box.innerHTML = themePageHtml(); return; }
+    if (themePage) { box.innerHTML = themePageHtml(); fitThemeTable(); return; }
     box.classList.toggle('open', themesOpen);
     const all = themeGroups();
     const dirN = {};
@@ -564,9 +580,9 @@
         <div class="sc-tr sc-tr-h"><span>应用</span><span>分类</span><span>上线</span>${cols.map(([t, , , tip]) => `<span${tip ? ` title="${esc(tip)}"` : ''}>${esc(t)}</span>`).join('')}</div>
         ${rows.map((r) => `<button type="button" class="sc-tr" data-open="${esc(r.app_id)}">
             <span class="sc-tr-app"><img src="${esc(r.icon)}" alt="" loading="lazy" /><span><b>${esc(r.name)}${badge(r)}</b><small>${esc(r.developer)}</small></span></span>
-            <span>${genreCell(r)}</span>
-            <span>${ageCell(r)}</span>
-            ${cols.map((c) => `<span>${c[2](r)}</span>`).join('')}
+            <span data-l="分类">${genreCell(r)}</span>
+            <span data-l="上线">${ageCell(r)}</span>
+            ${cols.map((c) => `<span data-l="${esc(c[0])}">${c[2](r)}</span>`).join('')}
           </button>`).join('')}
       </div>`;
   }
@@ -1301,6 +1317,9 @@
   });
   // 外壳在地址变化（含浏览器后退）和切换侧边栏时都会发 hub:tab
   window.addEventListener('hub:tab', syncTheme);
+  window.addEventListener('resize', fitThemeTable);
+  const themeBox = document.getElementById('scThemes');
+  if (themeBox && window.ResizeObserver) new ResizeObserver(() => fitThemeTable()).observe(themeBox);
   if (alertDlg) {
     alertDlg.addEventListener('click', (e) => {
       const b = alertDlg.getBoundingClientRect();

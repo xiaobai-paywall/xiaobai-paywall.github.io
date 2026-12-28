@@ -844,8 +844,8 @@ name_keywords = ["travel", "visa", "vize", "旅行", "签证"]
 [[themes]]
 name = "大脑训练 / 益智"
 group = "影音娱乐"
-keywords = ["brain training", "记忆游戏", "逻辑谜题", "智商", "iq test", "word game", "rhyme game", "spin wheel", "dice roller", "random pick", "大脑"]
-name_keywords = ["trivia", "quiz", "puzzle", "logic", "imposter", "impostor"]
+keywords = ["brain training", "记忆游戏", "逻辑谜题", "智商", "iq test", "word game", "大脑训练"]
+name_keywords = ["trivia", "quiz", "puzzle", "logic"]
 
 [[themes]]
 name = "乐器学习"

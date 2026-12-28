@@ -1669,6 +1669,11 @@ TV_DISPLAY_RE = re.compile(r"\btv\b|television|电视|chromecast|smart view|\bro
 TV_MIRROR_KEYS = {"screen mirror", "屏幕镜像"}
 CAR_THEME = "车机投屏 / CarPlay 美化"
 CAR_STEALERS = {"投屏到电视", "导航 / 地图 / 交通"}
+BRAIN_THEME = "大脑训练 / 益智"
+LIVE_THEME = "直播 / 语音派对"
+# 卧底推理是多人社交游戏。只看名称、副标题和开头简介，避免正文里的 impostor syndrome 误伤脑力测试。
+PARTY_GAME_RE = re.compile(r"\bimposters?\b|\bimpostors?\b|\bsocial deduction\b|谁是卧底")
+LIVE_VOICE_RE = re.compile(r"语音|直播|voice|live stream|livestream|chat room|语音房|派对房")
 
 
 def theme_context_text(info, name):
@@ -1689,6 +1694,28 @@ def car_display_primary(info, name, intro=True):
     if intro:
         parts.append(info.get("intro") or "")
     return bool(CAR_DISPLAY_RE.search(norm_text(" ".join(parts))))
+
+
+def party_game(info, name):
+    """名称、副标题或开头简介已经说明这是派对推理游戏。正文里的 impostor syndrome 不算。"""
+    info = info or {}
+    text = norm_text(" ".join([
+        name or "",
+        info.get("subtitle") or "",
+        info.get("intro") or "",
+    ]))
+    return bool(PARTY_GAME_RE.search(text))
+
+
+def live_voice(info, name):
+    info = info or {}
+    text = norm_text(" ".join([
+        name or "",
+        info.get("subtitle") or "",
+        info.get("intro") or "",
+        " ".join(info.get("features") or []),
+    ]))
+    return bool(LIVE_VOICE_RE.search(text))
 
 
 def theme_name_hit(cfg, theme_name, name):
@@ -1746,6 +1773,12 @@ def assign_theme(cfg, app_id, info, name):
             car_display_primary(info, name) and car_score >= 4 and car_score + 2 >= best[0]
         ):
             return CAR_THEME
+    # 派对推理游戏即使名称带 Word Game，也不归大脑训练；没有语音或直播时，也不要因「派对」掉进语音房
+    if best and party_game(info, name):
+        if best[1] == BRAIN_THEME:
+            return ""
+        if best[1] == LIVE_THEME and not live_voice(info, name):
+            return ""
     return best[1] if best else ""
 
 
