@@ -109,6 +109,65 @@
     const url = /^https:\/\//i.test(r.icon || '') ? r.icon : '';
     return `<img src="${esc(url || fallback)}" data-sc-icon="${esc(url)}" data-icon-name="${esc(name)}" alt="${esc(name)}" title="${esc(name)}" width="${size}" height="${size}" loading="${lazy ? 'lazy' : 'eager'}" decoding="async" fetchpriority="${priority}" style="background-image:url('${fallback}');background-size:cover" />`;
   };
+  const iconUrls = (datasets) => {
+    const seen = new Set(), urls = [];
+    for (const data of datasets.filter(Boolean)) {
+      const groups = [data.items, data.overseas, data.fresh_overall, data.potential_abroad, data.removed, data.top, Object.values(data.app_info || {})];
+      for (const rows of groups) for (const row of rows || []) {
+        const r = row?.r || row?.app || row, url = r?.icon;
+        if (/^https:\/\//i.test(url || '') && !seen.has(url)) { seen.add(url); urls.push(url); }
+      }
+    }
+    return urls;
+  };
+  const createIconWarmer = (limit = 4) => {
+    const state = new Map(); let queue = [], active = 0, scheduled = false;
+    const schedule = (delay = 25) => {
+      if (scheduled) return;
+      scheduled = true; setTimeout(() => { scheduled = false; pump(); }, delay);
+    };
+    const pump = () => {
+      while (active < limit && queue.length) {
+        const url = queue.shift(), entry = state.get(url);
+        if (entry.status !== 'queued') continue;
+        entry.status = 'loading'; entry.attempts++; active++;
+        const image = new Image(); image.fetchPriority = 'low'; image.decoding = 'async';
+        let finished = false, timeout;
+        const done = (ok) => {
+          if (finished) return;
+          finished = true; clearTimeout(timeout); image.onload = image.onerror = null; active--;
+          // A foreground request may already have loaded the same URL.
+          if (ok || entry.status === 'loaded') entry.status = 'loaded';
+          else {
+            image.src = ''; entry.status = 'failed';
+            if (entry.attempts < 2) setTimeout(() => { if (entry.status === 'failed') { entry.status = 'queued'; queue.push(url); schedule(); } }, 1000);
+          }
+          schedule();
+        };
+        timeout = setTimeout(() => done(false), 8000);
+        image.onload = () => done(true); image.onerror = () => done(false); image.src = url;
+      }
+    };
+    return {
+      enqueue(urls) {
+        const preferred = [];
+        for (const url of new Set(urls)) {
+          if (!/^https:\/\//i.test(url)) continue;
+          if (!state.has(url)) state.set(url, { status: 'queued', attempts: 0 });
+          if (state.get(url).status === 'queued') preferred.push(url);
+        }
+        const ahead = new Set(preferred);
+        queue = [...preferred, ...queue.filter(url => !ahead.has(url))];
+        if (queue.length && active < limit) schedule(200);
+      },
+      markLoaded(url) {
+        if (state.has(url)) state.get(url).status = 'loaded';
+        else state.set(url, { status: 'loaded', attempts: 0 });
+      },
+      stats() { return { active, queued: queue.filter(url => state.get(url).status === 'queued').length, loaded: [...state.values()].filter(x => x.status === 'loaded').length }; },
+    };
+  };
+  const backgroundIcons = createIconWarmer();
   const iconRetries = new Map();
   const retryIcon = (url) => {
     if (iconRetries.has(url)) return iconRetries.get(url);
@@ -150,6 +209,7 @@
   document.addEventListener('load', (event) => {
     const img = event.target;
     if (img?.tagName !== 'IMG' || !img.hasAttribute('data-sc-icon') || img.src.startsWith('data:')) return;
+    backgroundIcons.markLoaded(img.dataset.scIcon);
     img.dataset.iconState = 'loaded';
     img.title = img.dataset.iconName || 'App';
     img.style.removeProperty('background-image');
@@ -1204,6 +1264,8 @@
     renderTop();
     renderKpis();
     render();
+    // Warm every fetched product, including unopened countries, dialogs and the other platform.
+    backgroundIcons.enqueue(iconUrls([DATA[store], ...Object.entries(DATA).filter(([key]) => key !== store).map(([, data]) => data)]));
   }
 
   mount();
