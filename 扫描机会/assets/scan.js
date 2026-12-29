@@ -98,6 +98,64 @@
   const volMin = () => (D.global ? D.global.min_country_downloads : 300);
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // BEGIN APP_ICON_LOADER
+  // Keep the original CDN URL/cache key. Tiny theme icons are eager; large list images may stay lazy.
+  const iconFallback = (name) => {
+    const initial = String(name || '').match(/[\p{L}\p{N}]/u)?.[0] || '?';
+    return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60"><rect width="60" height="60" rx="12" fill="#243047"/><text x="30" y="32" dominant-baseline="middle" text-anchor="middle" font-family="system-ui,sans-serif" font-size="28" fill="#b8c7dd">${initial}</text></svg>`);
+  };
+  const iconHtml = (r, { lazy = false, size = 60, priority = 'auto' } = {}) => {
+    const name = String(r.name || 'App'), fallback = iconFallback(name);
+    const url = /^https:\/\//i.test(r.icon || '') ? r.icon : '';
+    return `<img src="${esc(url || fallback)}" data-sc-icon="${esc(url)}" data-icon-name="${esc(name)}" alt="${esc(name)}" title="${esc(name)}" width="${size}" height="${size}" loading="${lazy ? 'lazy' : 'eager'}" decoding="async" fetchpriority="${priority}" style="background-image:url('${fallback}');background-size:cover" />`;
+  };
+  const iconRetries = new Map();
+  const retryIcon = (url) => {
+    if (iconRetries.has(url)) return iconRetries.get(url);
+    const promise = new Promise((resolve) => {
+      setTimeout(() => {
+        const probe = new Image();
+        let settled = false, timeout;
+        const done = (ok) => {
+          if (settled) return;
+          settled = true; clearTimeout(timeout); probe.onload = probe.onerror = null;
+          if (!ok) probe.src = '';
+          resolve(ok);
+        };
+        timeout = setTimeout(() => done(false), 8000);
+        probe.onload = () => done(true); probe.onerror = () => done(false);
+        probe.src = url;
+      }, 500);
+    });
+    iconRetries.set(url, promise);
+    // Failed URLs can be retried after a later navigation; do not retry endlessly or bust HTTP caches.
+    promise.then(() => setTimeout(() => iconRetries.delete(url), 60000));
+    return promise;
+  };
+  document.addEventListener('error', (event) => {
+    const img = event.target;
+    if (img?.tagName !== 'IMG' || !img.hasAttribute('data-sc-icon') || img.src.startsWith('data:')) return;
+    const url = img.dataset.scIcon, name = img.dataset.iconName || 'App';
+    if (!url) return;
+    const wasRetried = img.dataset.iconRetried === '1';
+    img.dataset.iconState = 'fallback';
+    img.title = `${name} · 图标暂未加载`;
+    img.src = iconFallback(name);
+    if (wasRetried) return;
+    img.dataset.iconRetried = '1';
+    retryIcon(url).then((ok) => {
+      if (ok && img.isConnected && img.dataset.scIcon === url) img.src = url;
+    });
+  }, true);
+  document.addEventListener('load', (event) => {
+    const img = event.target;
+    if (img?.tagName !== 'IMG' || !img.hasAttribute('data-sc-icon') || img.src.startsWith('data:')) return;
+    img.dataset.iconState = 'loaded';
+    img.title = img.dataset.iconName || 'App';
+    img.style.removeProperty('background-image');
+  }, true);
+  // END APP_ICON_LOADER
+
   // macOS 中国大陆地区设置下台湾旗帜 emoji 显示为方框，下拉菜单里改用代码
   const flagPre = (c) => (c === 'tw' ? '' : `${flag(c)} `);
   const flagIcon = (c) => (c === 'tw' ? `<b class="sc-dd-code">${c.toUpperCase()}</b>` : `<b class="sc-dd-flag">${flag(c)}</b>`);
@@ -382,7 +440,7 @@
           r.global_dl != null ? `上线 <b>${r.age}</b> 天，${scopeDl()}${approx(r.global_dl)}（${usDl(r)}）` : `上线 <b>${r.age}</b> 天，估算日下载${approx(r.est_downloads)}${r.free_checked ? '' : '（外推）'}`,
         ].filter(Boolean);
         return `<article class="sc-top-card" data-open="${r.app_id}" tabindex="0">
-          <div class="sc-top-app"><i>${i + 1}</i><img src="${esc(r.icon)}" alt="" />
+          <div class="sc-top-app"><i>${i + 1}</i>${iconHtml(r, { size: 42, priority: 'high' })}
             <div><b>${esc(r.name)}</b><span><span class="sc-tag" style="--g:${genreColor(r.genre_id)}">${esc(r.genre)}</span>${r.theme ? `<span class="sc-loose sc-theme-tag" data-theme="${esc(r.theme)}" title="点击查看同功能的候选">${esc(r.theme)}</span>` : ''}${strict ? '' : `<span class="sc-loose" title="${esc(miss.join('；'))}">放宽</span>`}</span></div>
           </div>
           ${r.intro ? `<p class="sc-top-intro">${esc(r.intro)}</p>` : ''}
@@ -509,7 +567,7 @@
         <em title="关键词在 扫描机会/config.toml 的 [[themes]] 里改，个别分错的在 [theme_assign] 里指定">按名称、简介和功能标签的关键词归类</em>
       </div>
       ${dirBar}
-      <div class="sc-theme-list">${shown.length ? shown.map((g) => `
+      <div class="sc-theme-list">${shown.length ? shown.map((g, groupIndex) => `
         <article class="sc-theme" data-theme="${esc(g.name)}" tabindex="0">
           <div class="sc-theme-h"><b>${esc(g.name)}</b>${g.devs >= 3 ? '<span class="sc-copy hi" title="3 个以上不同开发者的新品都进了畅销榜">可复制</span>' : '<span class="sc-copy" title="2 个不同开发者的新品进了畅销榜">有苗头</span>'}</div>
           <dl class="sc-theme-stats">
@@ -519,7 +577,7 @@
             <div title="内购价格区间 ${money(g.lo)}–${money(g.hi)}"><dt>最贵内购</dt><dd class="money">${money(g.hi)}</dd></div>
           </dl>
           <p>${foot(g)}</p>
-          <div class="sc-theme-icons">${g.apps.slice(0, 7).map((r) => `<img src="${esc(r.icon)}" alt="" title="${esc(r.name)}" loading="lazy" />`).join('')}${g.apps.length > 7 ? `<i>+${g.apps.length - 7}</i>` : ''}</div>
+          <div class="sc-theme-icons">${g.apps.slice(0, 7).map((r) => iconHtml(r, { lazy: matchMedia('(max-width: 640px)').matches, size: 22, priority: groupIndex < 4 ? 'high' : 'auto' })).join('')}${g.apps.length > 7 ? `<i>+${g.apps.length - 7}</i>` : ''}</div>
         </article>`).join('') : `<p class="sc-theme-empty">这个视图今天还没有 2 个以上开发者做同一个功能</p>`}</div>
       <div class="sc-theme-more">
         ${multi.length > THEME_PREVIEW || single.length || nones.length ? `<button class="pill-btn sc-act" data-themes-toggle aria-expanded="${themesOpen}"><svg viewBox="0 0 24 24"><path d="${themesOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>${themesOpen ? '收起' : `展开全部 ${multi.length} 个功能${single.length ? `和 ${single.length} 个单品` : ''}`}</button>` : ''}
@@ -579,7 +637,7 @@
       <div class="sc-sub-table" style="--tr-cols:${tpl}">
         <div class="sc-tr sc-tr-h"><span>应用</span><span>分类</span><span>上线</span>${cols.map(([t, , , tip]) => `<span${tip ? ` title="${esc(tip)}"` : ''}>${esc(t)}</span>`).join('')}</div>
         ${rows.map((r) => `<button type="button" class="sc-tr" data-open="${esc(r.app_id)}">
-            <span class="sc-tr-app"><img src="${esc(r.icon)}" alt="" loading="lazy" /><span><b>${esc(r.name)}${badge(r)}</b><small>${esc(r.developer)}</small></span></span>
+            <span class="sc-tr-app">${iconHtml(r, { lazy: true, size: 40 })}<span><b>${esc(r.name)}${badge(r)}</b><small>${esc(r.developer)}</small></span></span>
             <span data-l="分类">${genreCell(r)}</span>
             <span data-l="上线">${ageCell(r)}</span>
             ${cols.map((c) => `<span data-l="${esc(c[0])}">${c[2](r)}</span>`).join('')}
@@ -720,7 +778,7 @@
         const list = r.countries || [{ c: 'us', rank: r.rank }];
         const at = monCountry(list, pick);
         return `<li><button type="button" class="sc-pot-row sc-fresh-row" data-open="${esc(r.app_id)}">
-          <img src="${esc(r.icon)}" alt="" />
+          ${iconHtml(r)}
           <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre || '')}</small>
           <em>上线 ${r.age != null ? `${r.age} 天` : '—'}${r.release_date ? ` · ${esc(r.release_date.slice(2))}` : ''}${hasGlobal() ? ` · ${flagsOf(list.map((x) => x.c))}` : ''}</em></span>
           <span class="sc-pot-rank"><b>${hasGlobal() ? flagTxt(at.c) : ''}应用总榜 #${at.rank}</b><small>${list.length > 1 ? `${list.length} 国上榜` : '查看详情'}</small></span>
@@ -781,7 +839,7 @@
         <button class="dlg-x" data-close aria-label="关闭" type="button">×</button>
       </div>
       <div class="sc-dbody">${monBar('pot', potRows)}${rows.length ? `<ul class="sc-pot-rows">${rows.map((r) => `<li><button type="button" class="sc-pot-row" data-open="${esc(r.app_id)}">
-          <img src="${esc(r.icon)}" alt="" />
+          ${iconHtml(r)}
           <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre)} · 上架 ${r.age} 天</small>
           ${row(r)}
         </button></li>`).join('')}</ul>` : `<p class="sc-pot-empty">今天没有这类新品</p>`}</div>`;
@@ -834,7 +892,7 @@
         const back = !!r.restored_on;
         const where = hasGlobal() && r.country && r.country !== 'us' ? `${flagTxt(r.country)}${cname(r.country)}` : '';
         return `<li><button type="button" class="sc-pot-row sc-alert-row${back ? ' is-back' : ''}" data-open="${esc(r.app_id)}">
-          <img src="${esc(r.icon)}" alt="" />
+          ${iconHtml(r)}
           <span class="sc-pot-main"><b title="${esc(r.name)}">${esc(r.name)}</b><small>${esc(r.developer)} · ${esc(r.genre || '')}</small>
           <em>${back
             ? `${esc((r.restored_on || '').slice(5))} 恢复上架。下架前近 30 天在榜 ${r.days_on} 天`
@@ -979,7 +1037,7 @@
     const b = r.best_grossing;
     dlg.innerHTML = `
       <div class="sc-dh">
-        <img src="${esc(r.icon)}" alt="" />
+        ${iconHtml(r)}
         <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag"${r.genre_id ? ` style="--g:${genreColor(r.genre_id)}"` : ''}>${esc(r.genre)}</span>${(D.overseas || []).includes(r) ? '<span class="sc-loose">其他海外榜</span>' : ''}${r.solo ? `<span class="sc-solo" title="同一分类畅销榜 #${r.solo.g}、分类免费榜 #${r.solo.f}">单国 · ${esc(cname(r.solo.c))}</span>` : ''}${themeTag(r)}</p></div>
         <button class="dlg-x" data-close aria-label="关闭">×</button>
       </div>
@@ -1017,7 +1075,7 @@
     const priced = items.length > 0;
     dlg.innerHTML = `
       <div class="sc-dh">
-        <img src="${esc(r.icon)}" alt="" />
+        ${iconHtml(r)}
         <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag">${esc(r.genre || '')}</span><span class="${r.restored_on ? 'sc-back' : 'sc-loose'}">${r.restored_on ? '恢复上架' : '已下架'}</span></p></div>
         <button class="dlg-x" data-close aria-label="关闭">×</button>
       </div>
@@ -1058,7 +1116,7 @@
     const view = { ...r, items: [], history: r.history || [], free_history: r.free_history || [], countries: [] };
     dlg.innerHTML = `
       <div class="sc-dh">
-        <img src="${esc(r.icon)}" alt="" />
+        ${iconHtml(r)}
         <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag">${esc(r.genre || '')}</span></p></div>
         <button class="dlg-x" data-close aria-label="关闭">×</button>
       </div>
@@ -1101,7 +1159,7 @@
     }
     dlg.innerHTML = `
       <div class="sc-dh">
-        <img src="${esc(r.icon)}" alt="" />
+        ${iconHtml(r)}
         <div><b title="${esc(r.name)}">${esc(r.name)}</b><span title="${esc(r.developer)}">${esc(r.developer)}</span><p class="sc-dh-tags"><span class="sc-tag" style="--g:${genreColor(r.genre_id)}">${esc(r.genre)}</span>${watchTag(r)}${grossTag(r)}${sizeTag(r.genre_id)}${themeTag(r)}</p></div>
         <button class="dlg-x" data-close aria-label="关闭">×</button>
       </div>
